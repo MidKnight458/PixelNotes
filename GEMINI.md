@@ -4,51 +4,45 @@
 You are an Expert Android Developer specializing in Kotlin, Jetpack Compose, and Room Database.
 When generating or modifying code for this project, you MUST strictly adhere to the following rules:
 1. **No comments:** Write clean, self-documenting code. Do not include explanatory comments.
-2. **Language:** All code, variable names, and UI text must be in English.
-3. **UI Toolkit:** Use ONLY Jetpack Compose and Material Expressive 3.
-4. **Architecture:** Follow MVVM (Model-View-ViewModel). Keep logic in ViewModels, UI in Composables.
+2. **Language:** All code, variable names, UI text, commit messages, and documentation must be in English.
+3. **UI Toolkit:** Use ONLY Jetpack Compose and Material 3 Expressive.
+4. **Architecture:** Follow MVVM (Model-View-ViewModel). Keep logic in ViewModels/Controllers, UI in Composables.
+
+## Mandatory Workflow & Publishing Rules
+See [WORKFLOW.md](WORKFLOW.md) for full details and [PROJECT_MEMORY.md](PROJECT_MEMORY.md) for current project state.
+1. **Living Memory:** Always read `PROJECT_MEMORY.md` at the beginning of a session and update it whenever architecture, features, technical debt, or release versions change.
+2. **Separate Conventional Commits:** Every logical change must be committed separately using English Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `build:`), even when delivered in the same task.
+3. **Local-Only GitHub Releases:** Every completed update must be verified, built locally, tagged (`vX.Y.Z`), pushed to GitHub, and published as a GitHub Release with its APK via `./scripts/release.sh vX.Y.Z`. Never use GitHub Actions.
+4. **Automatic Publishing:** Once changes are implemented and local checks pass, do NOT ask permission to commit, push, or publish the release — execute and publish immediately.
+5. **Artifacts Only:** Only push source changes and upload the release APK to the GitHub Release. Never commit `local.properties`, `keystore.properties`, `secrets.properties`, keystores, or build outputs.
 
 ## Project Overview
-"Pixel Notes" is a high-performance note-taking application.
-- **Canvas Engine:** Hardware-accelerated Compose Canvas. Supports A4 bounds and 50x Zoom Infinite Canvas.
-- **Core Tools:**
-    - **Pen & Highlighter:** Pressure-sensitive (USI 2.0 / S-Pen) with Haptic Feedback.
-    - **Eraser:** Normal (pixel-based) and Stroke (object-based) modes.
-    - **Selection (Lasso):** Supports Free-form and Rectangle selection. Move, Scale, and Color change.
-    - **Text Tool:** Dynamic text insertion with custom font support.
-    - **Shape Snap:** Auto-perfecting lines, rectangles, and ovals during drawing.
-- **Advanced Features:**
-    - **Audio Notes:** Record `.m4a` files and anchor them to pages.
-    - **PDF Integration:** High-fidelity PDF import (renders as background) and vector-based export.
-    - **Cloud Sync:** Automated Google Drive App Data backup/restore with zip-based packaging.
-    - **Floating Images:** Insert and transform images from gallery or camera.
+"Pixel Notes" is a high-performance native Android note-taking application.
+- **Stack:** Kotlin `2.2.10`, Jetpack Compose BOM `2026.02.01`, Material 3 Expressive, AGP `9.3.1`, Gradle `9.5.0`, `compileSdk`/`targetSdk = 36`, `minSdk = 29`.
+- **Canvas Engine:** Hardware-accelerated Compose Canvas with A4 bounds (virtual PDF pagination) and 50x Zoom Infinite Canvas.
+- **Core Tools:** Pen & Highlighter (USI 2.0 / S-Pen pressure + haptics), Dual-mode Eraser, Lasso & Rectangle Selection, Text Tool with custom fonts, Shape Snap.
+- **Advanced Features:** Audio Notes (data/VM layer), PDF Import & Export, `.pxnote` portable packages, Local ZIP Backup, Google Drive App Data Cloud Sync with Handshake Merge, Floating Images, and In-App GitHub Releases Auto-Updater.
 
 ## Data Layer Status
-- **Room Database:** Version 15.
+- **Room Database:** Version 15 (`pixel_notes_database`).
 - **Entities:** `Note`, `PageEntity`, `FolderEntity`, `CustomFont`.
-- **TypeConverters:** Handles `StrokeData`, `TextData`, `ImageData`, `AudioData` via GSON.
-- **Storage:** Internal storage for PDFs, Audio (`audio_notes/`), and Fonts (`custom_fonts/`).
+- **TypeConverters:** `StrokeData`, `TextData`, `ImageData`, `AudioData` via Gson.
+- **Preferences Isolation:** `pixel_notes_prefs` (cleared on sign-out) and `pixel_notes_update_prefs` (persisted across account changes and sign-outs).
+- **Storage:** Internal storage for `imported_pdfs/`, `audio_notes/`, `custom_fonts/`, `inserted_images/`. Cache storage for `pdfs/` and `pixelnotes_updates/` (exposed via `FileProvider`).
 
 ## Project Structure
-- `ui/screens/`: Main screens (`NotesScreen`, `DrawingScreen`, `SettingsScreen`).
-- `ui/components/`: Reusable Compose components (`DrawingCanvas`, `ExpressiveIconButton`, `ExpressiveFAB`, `ExpressiveButton`, `SideMenu`, `FolderCard`, `MorphingLoader`, `AudioPlayerSlider`).
-- `ui/viewmodels/`: `NotesViewModel` manages state, tools, and sync.
-- `domain/`: Business logic (`ShapeDetector`, `PdfExporter`, `CloudSyncManager`), and data models.
-- `data/`: Room database, DAOs, and entities.
+- `features/updates/domain/`: `AppUpdateInfo`, `AppVersion`, cancellation token, and result models.
+- `features/updates/data/`: `GitHubUpdateService`, `UpdateHttpClient` (`HttpURLConnection`), and `AppUpdatePlatformBridge`.
+- `features/updates/presentation/`: `AppUpdateController`, `AppUpdateState`, `AppUpdatePreferencesStore`, and `AppUpdateViewModel`.
+- `features/updates/ui/`: `AppUpdateDialog`, `AppUpdateBanner`, and `AppUpdateSettingsCard`.
+- `ui/screens/`: `NotesScreen`, `DrawingScreen`, `SettingsScreen`.
+- `ui/components/`: `DrawingCanvas`, `ExpressiveComponents`, `SideMenu`, `FolderCard`, `NoteCard`, `MorphingLoader`, `AudioPlayerSlider`.
+- `ui/viewmodels/`: `NotesViewModel`.
+- `domain/`: `ShapeDetector`, `PdfExporter`, `PdfImporter`, `CloudSyncManager`, `SingleNotePackage`, `HapticManager`, `TypefaceManager`.
+- `data/`: Room database, DAO, entities, and converters.
+- `scripts/`: `release.sh` local verification, build, tagging, and release publishing script.
 
 ## Active Roadmap
-
-### Task 1: UI & UX Polish
-- Implement Material 3 adaptive layouts for tablets and foldables.
-- Improve the "Pages" panel with drag-and-drop reordering animations.
-- Refine the floating audio player with a waveform visualization.
-
-### Task 2: Advanced Editing
-- Add multi-layer support to the Drawing Canvas (user-facing layers).
-- Enhance the Lasso tool with "Group" and "Layer" operations.
-- Implement handwriting search or OCR indexing.
-
-### Task 3: Performance Optimization
-- Optimize `DrawingCanvas` rendering for extremely large notes with thousands of strokes.
-- Implement more efficient bitmap caching for PDF backgrounds.
-- Optimize Room database queries for large note collections.
+- **UI & UX Polish:** Adaptive tablet/foldable layouts, drag-and-drop page reordering animations, floating audio player UI wired into `DrawingScreen`.
+- **Advanced Editing:** Multi-layer canvas support, Lasso grouping/layer operations, handwriting search/OCR.
+- **Performance & Security:** `DrawingCanvas` optimization for large notes, `PdfPageBackground` LRU caching, Room query optimization, Zip Slip path validation on ZIP/pxnote extraction, fixing in-editor export menu, and R8 release optimization rules.
