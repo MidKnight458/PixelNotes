@@ -83,8 +83,11 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     val currentPages = mutableStateListOf<PageEntity>()
     var activePageIndex by mutableIntStateOf(0)
 
-    private val undoStack = mutableListOf<EditorAction>()
-    private val redoStack = mutableListOf<EditorAction>()
+    private val undoStack = mutableStateListOf<EditorAction>()
+    private val redoStack = mutableStateListOf<EditorAction>()
+
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
 
     val selectedNotes = mutableStateListOf<NoteWithPages>()
     val selectedFolders = mutableStateListOf<FolderEntity>()
@@ -505,7 +508,17 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         )
         activePageIndex = action.pageIndex
     }
-    fun isNoteBlank(): Boolean { if (currentTitle != "New Note" || currentPages.size > 1) return false; val p = currentPages.firstOrNull() ?: return true; return p.drawingData.isEmpty() && p.textData.isEmpty() && p.imageData.isEmpty() && p.backgroundUri == null && p.paperStyle == 0 && p.canvasColor == -1 }
+    fun isNoteBlank(): Boolean {
+        if (currentTitle != "New Note" || currentPages.size > 1) return false
+        val p = currentPages.firstOrNull() ?: return true
+        return p.drawingData.isEmpty() &&
+            p.textData.isEmpty() &&
+            p.imageData.isEmpty() &&
+            p.audioData.isEmpty() &&
+            p.backgroundUri == null &&
+            p.paperStyle == 0 &&
+            p.canvasColor == -1
+    }
 
     fun navigateBack(): Boolean {
         if (currentScreen == 1) {
@@ -581,6 +594,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
 
     fun closeEditing() {
         commitSelection()
+        cancelRecording()
+        stopAudio()
         if (!isNoteBlank()) {
             val date = SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date())
             val capturedNote = selectedNoteWithPages?.note
@@ -1032,7 +1047,10 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         playbackJob = viewModelScope.launch {
             while (isPlaying) {
                 mediaPlayer?.let {
-                    playbackProgress = it.currentPosition.toFloat() / it.duration.toFloat()
+                    val duration = it.duration
+                    if (duration > 0) {
+                        playbackProgress = (it.currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                    }
                 }
                 kotlinx.coroutines.delay(50)
             }
@@ -1610,11 +1628,149 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             }
         }
     }
+    fun buildCurrentNoteSnapshot(): NoteWithPages {
+        commitSelection()
+        val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+        val baseNote = selectedNoteWithPages?.note?.copy(
+            title = currentTitle,
+            date = date,
+            isInfinite = isCurrentNoteInfinite,
+            updatedAt = System.currentTimeMillis()
+        ) ?: Note(
+            title = currentTitle,
+            content = "",
+            date = date,
+            folder = if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter,
+            isInfinite = isCurrentNoteInfinite,
+            updatedAt = System.currentTimeMillis()
+        )
+        return NoteWithPages(baseNote, currentPages.toList())
+    }
+
+    fun exportCurrentNoteAsPdf(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        val snapshot = buildCurrentNoteSnapshot()
+        viewModelScope.launch {
+            isSaving = true
+            try {
+                com.midknight.pixelnotes.domain.PdfExporter(context).exportToPdf(listOf(snapshot), uri)
+                onComplete(true, "PDF exported successfully")
+            } catch (e: Exception) {
+                onComplete(false, e.message ?: "PDF export failed")
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
+    fun shareCurrentNoteAsPdf(
+        context: android.content.Context,
+        onReady: (android.content.Intent?) -> Unit
+    ) {
+        val snapshot = buildCurrentNoteSnapshot()
+        viewModelScope.launch {
+            isSaving = true
+            try {
+                val safeTitle = com.midknight.pixelnotes.domain.ZipSecurity.sanitizeFileName(snapshot.note.title, "note")
+                val file = com.midknight.pixelnotes.domain.PdfExporter(context).exportToSharedFile(listOf(snapshot), "$safeTitle.pdf")
+                val intent = file?.let {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
+                    android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                onReady(intent)
+            } catch (_: Exception) {
+                onReady(null)
+            } finally {
+                isSaving = false
+            }
+        }
+    }
+
+    fun exportCurrentNoteAsPxNote(
+        context: android.content.Context,
+        uri: android.net.Uri,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        val snapshot = buildCurrentNoteSnapshot()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { isSaving = true }
+            try {
+                val exported = com.midknight.pixelnotes.domain.SingleNotePackage(context).exportNote(snapshot)
+                if (exported != null) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        java.io.FileInputStream(exported).use { input ->
+                            input.copyTo(output)
+                        }
+                    }
+                    exported.delete()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onComplete(true, "Exported .pxnote package")
+                    }
+                } else {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        onComplete(false, "Failed to create .pxnote package")
+                    }
+                }
+            } catch (e: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onComplete(false, e.message ?: "Failed to export .pxnote")
+                }
+            } finally {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { isSaving = false }
+            }
+        }
+    }
+
+    fun shareCurrentNoteAsPxNote(
+        context: android.content.Context,
+        onReady: (android.content.Intent?) -> Unit
+    ) {
+        val snapshot = buildCurrentNoteSnapshot()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { isSaving = true }
+            try {
+                val exported = com.midknight.pixelnotes.domain.SingleNotePackage(context).exportNote(snapshot)
+                val intent = exported?.let {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
+                    android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "application/octet-stream"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onReady(intent)
+                }
+            } catch (_: Exception) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    onReady(null)
+                }
+            } finally {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { isSaving = false }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        cancelRecording()
+        stopAudio()
+        super.onCleared()
+    }
 }
 
 class NotesViewModelFactory(private val dao: NoteDao, private val context: android.content.Context) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        if (modelClass.isAssignableFrom(NotesViewModel::class.java)) return NotesViewModel(dao, context) as T
+        if (modelClass.isAssignableFrom(NotesViewModel::class.java)) {
+            @Suppress("UNCHECKED_CAST")
+            return NotesViewModel(dao, context) as T
+        }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
 }

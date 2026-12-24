@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared_pdfs" path="pdfs/" />
+    <cache-path name="shared_pxnotes" path="pxnotes/" />
     <cache-path name="app_updates" path="pixelnotes_updates/" />
 </paths>
