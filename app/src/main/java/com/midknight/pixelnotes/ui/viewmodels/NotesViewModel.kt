@@ -1212,18 +1212,42 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
 
     private suspend fun mergeCloudData(context: android.content.Context, zipFile: java.io.File): Int {
         var importCount = 0
+        val tempDir = java.io.File(context.cacheDir, "merge_extract_${System.nanoTime()}")
         try {
-            val tempDir = java.io.File(context.cacheDir, "merge_extract_${System.currentTimeMillis()}")
-            tempDir.mkdirs()
+            if (!tempDir.mkdirs()) return 0
 
-            // 1. Extract ZIP to temp
+            val allowedMediaDirs = setOf("inserted_images", "audio_notes", "imported_pdfs", "custom_fonts")
+            com.midknight.pixelnotes.domain.ZipSecurity.validateZipArchiveEntries(zipFile) { entryName ->
+                if (entryName == "database/pixel_notes_database") {
+                    true
+                } else {
+                    val parts = entryName.split('/')
+                    parts.size == 3 && parts[0] == "files" && parts[1] in allowedMediaDirs &&
+                        parts[2].isNotBlank() && parts[2] != "." && parts[2] != ".."
+                }
+            }
+
+            var remainingBytes = com.midknight.pixelnotes.domain.ZipSecurity.MAX_TOTAL_BYTES
+            var entryCount = 0
             java.util.zip.ZipInputStream(java.io.FileInputStream(zipFile)).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
-                    val destFile = java.io.File(tempDir, entry.name)
-                    destFile.parentFile?.mkdirs()
+                    entryCount += 1
+                    if (entryCount > com.midknight.pixelnotes.domain.ZipSecurity.MAX_ENTRY_COUNT) {
+                        throw SecurityException("Merge archive exceeds maximum entry count")
+                    }
                     if (!entry.isDirectory) {
-                        java.io.FileOutputStream(destFile).use { out -> zis.copyTo(out) }
+                        val destFile = com.midknight.pixelnotes.domain.ZipSecurity.resolveSafeZipEntry(tempDir, entry.name)
+                        destFile.parentFile?.mkdirs()
+                        java.io.FileOutputStream(destFile).use { out ->
+                            val copied = com.midknight.pixelnotes.domain.ZipSecurity.copyBounded(
+                                input = zis,
+                                output = out,
+                                maxEntryBytes = com.midknight.pixelnotes.domain.ZipSecurity.MAX_ENTRY_BYTES,
+                                remainingTotalBytes = remainingBytes
+                            )
+                            remainingBytes -= copied
+                        }
                     }
                     zis.closeEntry()
                     entry = zis.nextEntry
@@ -1233,113 +1257,112 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             val cloudDbFile = java.io.File(tempDir, "database/pixel_notes_database")
             if (cloudDbFile.exists()) {
                 val cloudDb = android.database.sqlite.SQLiteDatabase.openDatabase(cloudDbFile.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
-                
-                // Fetch all notes from cloud DB
-                val cursor = cloudDb.rawQuery("SELECT * FROM notes", null)
-                val localNotes = dao.getNotesWithPagesSync()
-                val localTitles = localNotes.map { it.note.title }.toSet()
+                try {
+                    val cursor = cloudDb.rawQuery("SELECT * FROM notes", null)
+                    val localNotes = dao.getNotesWithPagesSync()
+                    val localTitles = localNotes.map { it.note.title }.toSet()
 
-                android.util.Log.d("HandshakeMerge", "Cloud DB opened. Found ${cursor.count} notes in cloud backup.")
-
-                if (cursor.moveToFirst()) {
-                    do {
-                        var title = cursor.getString(cursor.getColumnIndexOrThrow("title"))
-                        
-                        // Deduplication Strategy: If title exists, rename instead of skipping
-                        // This proves the merge is working and doesn't lose any data version.
-                        if (localTitles.contains(title)) {
-                            title = "$title (Cloud)"
-                            android.util.Log.d("HandshakeMerge", "Title conflict for '$title'. Renaming for import.")
-                        }
-
-                        val cloudId = cursor.getInt(cursor.getColumnIndexOrThrow("id"))
-                        val content = cursor.getString(cursor.getColumnIndexOrThrow("content")) ?: ""
-                        val date = cursor.getString(cursor.getColumnIndexOrThrow("date")) ?: ""
-                        val folder = cursor.getString(cursor.getColumnIndexOrThrow("folder")) ?: "General"
-                        val inTrash = cursor.getInt(cursor.getColumnIndexOrThrow("inTrash")) == 1
-                        val isInfinite = cursor.getInt(cursor.getColumnIndexOrThrow("isInfinite")) == 1
-                        val updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updatedAt"))
-
-                        val newNote = Note(title = title, content = content, date = date, folder = folder, inTrash = inTrash, isInfinite = isInfinite, updatedAt = updatedAt)
-                        val newId = dao.insertNote(newNote).toInt()
-
-                        // Fetch and insert pages for this note
-                        val pageCursor = cloudDb.rawQuery("SELECT * FROM pages WHERE noteId = ?", arrayOf(cloudId.toString()))
-                        if (pageCursor.moveToFirst()) {
-                            val pages = mutableListOf<PageEntity>()
-                            val converters = com.midknight.pixelnotes.data.Converters()
+                    cursor.use {
+                        if (cursor.moveToFirst()) {
                             do {
-                                val pageNumber = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("pageNumber"))
-                                val drawingData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("drawingData")) ?: "[]"
-                                val textData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("textData")) ?: "[]"
-                                val imageData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("imageData")) ?: "[]"
-                                val audioData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("audioData")) ?: "[]"
-                                val bgUri = pageCursor.getString(pageCursor.getColumnIndexOrThrow("backgroundUri"))
-                                val style = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("paperStyle"))
-                                val color = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("canvasColor"))
-
-                                // Fix Background URI if it points to a PDF
-                                var finalBgUri = bgUri
-                                if (bgUri != null && bgUri.contains("imported_pdfs/")) {
-                                    val fileName = java.io.File(bgUri.split("?pdfPage=")[0]).name
-                                    val suffix = if (bgUri.contains("?pdfPage=")) "?pdfPage=" + bgUri.split("?pdfPage=")[1] else ""
-                                    finalBgUri = java.io.File(java.io.File(context.filesDir, "imported_pdfs"), fileName).absolutePath + suffix
+                                var title = cursor.getString(cursor.getColumnIndexOrThrow("title"))
+                                if (localTitles.contains(title)) {
+                                    title = "$title (Cloud)"
                                 }
 
-                                // Remap Image URIs to portable format
-                                val rawImageList = converters.toImageList(imageData)
-                                val normalizedImages = rawImageList.map { img ->
-                                    if (img.uri.contains("inserted_images/")) {
-                                        val fileName = img.uri.substringAfterLast("/")
-                                        img.copy(uri = "internal://$fileName")
-                                    } else img
-                                }
+                                val cloudId = cursor.getInt(cursor.getColumnIndexOrThrow("id"))
+                                val content = cursor.getString(cursor.getColumnIndexOrThrow("content")) ?: ""
+                                val date = cursor.getString(cursor.getColumnIndexOrThrow("date")) ?: ""
+                                val folder = cursor.getString(cursor.getColumnIndexOrThrow("folder")) ?: "General"
+                                val inTrash = cursor.getInt(cursor.getColumnIndexOrThrow("inTrash")) == 1
+                                val isInfinite = cursor.getInt(cursor.getColumnIndexOrThrow("isInfinite")) == 1
+                                val updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updatedAt"))
 
-                                pages.add(PageEntity(
-                                    noteId = newId,
-                                    pageNumber = pageNumber,
-                                    drawingData = converters.toStrokeList(drawingData),
-                                    textData = converters.toTextList(textData),
-                                    imageData = normalizedImages,
-                                    audioData = converters.toAudioList(audioData),
-                                    backgroundUri = finalBgUri,
-                                    paperStyle = style,
-                                    canvasColor = color
-                                ))
-                            } while (pageCursor.moveToNext())
-                            dao.insertPages(pages)
-                            pageCursor.close()
+                                val newNote = Note(title = title, content = content, date = date, folder = folder, inTrash = inTrash, isInfinite = isInfinite, updatedAt = updatedAt)
+                                val newId = dao.insertNote(newNote).toInt()
+
+                                val pageCursor = cloudDb.rawQuery("SELECT * FROM pages WHERE noteId = ?", arrayOf(cloudId.toString()))
+                                pageCursor.use {
+                                    if (pageCursor.moveToFirst()) {
+                                        val pages = mutableListOf<PageEntity>()
+                                        val converters = com.midknight.pixelnotes.data.Converters()
+                                        do {
+                                            val pageNumber = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("pageNumber"))
+                                            val drawingData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("drawingData")) ?: "[]"
+                                            val textData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("textData")) ?: "[]"
+                                            val imageData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("imageData")) ?: "[]"
+                                            val audioData = pageCursor.getString(pageCursor.getColumnIndexOrThrow("audioData")) ?: "[]"
+                                            val bgUri = pageCursor.getString(pageCursor.getColumnIndexOrThrow("backgroundUri"))
+                                            val style = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("paperStyle"))
+                                            val color = pageCursor.getInt(pageCursor.getColumnIndexOrThrow("canvasColor"))
+
+                                            var finalBgUri = bgUri
+                                            if (bgUri != null && bgUri.contains("imported_pdfs/")) {
+                                                val fileName = com.midknight.pixelnotes.domain.ZipSecurity.sanitizeFileName(
+                                                    java.io.File(bgUri.split("?pdfPage=")[0]).name,
+                                                    "document.pdf"
+                                                )
+                                                val suffix = if (bgUri.contains("?pdfPage=")) "?pdfPage=" + bgUri.split("?pdfPage=")[1] else ""
+                                                finalBgUri = java.io.File(java.io.File(context.filesDir, "imported_pdfs"), fileName).absolutePath + suffix
+                                            }
+
+                                            val rawImageList = converters.toImageList(imageData)
+                                            val normalizedImages = rawImageList.map { img ->
+                                                if (img.uri.contains("inserted_images/")) {
+                                                    val fileName = com.midknight.pixelnotes.domain.ZipSecurity.sanitizeFileName(
+                                                        img.uri.substringAfterLast("/"),
+                                                        "image.jpg"
+                                                    )
+                                                    img.copy(uri = "internal://$fileName")
+                                                } else img
+                                            }
+
+                                            pages.add(PageEntity(
+                                                noteId = newId,
+                                                pageNumber = pageNumber,
+                                                drawingData = converters.toStrokeList(drawingData),
+                                                textData = converters.toTextList(textData),
+                                                imageData = normalizedImages,
+                                                audioData = converters.toAudioList(audioData),
+                                                backgroundUri = finalBgUri,
+                                                paperStyle = style,
+                                                canvasColor = color
+                                            ))
+                                        } while (pageCursor.moveToNext())
+                                        dao.insertPages(pages)
+                                    }
+                                }
+                                importCount++
+                            } while (cursor.moveToNext())
                         }
-                        importCount++
-                        android.util.Log.d("HandshakeMerge", "Imported note: $title with ID: $newId")
-                    } while (cursor.moveToNext())
+                    }
+                } finally {
+                    cloudDb.close()
                 }
-                cursor.close()
-                cloudDb.close()
-            } else {
-                android.util.Log.e("HandshakeMerge", "Could not find database file inside extracted ZIP.")
             }
 
-            // 2. Copy Media Assets (Images, Audio, PDFs)
-            val mediaDirs = listOf("inserted_images", "audio_notes", "imported_pdfs")
-            mediaDirs.forEach { dirName ->
+            listOf("inserted_images", "audio_notes", "imported_pdfs").forEach { dirName ->
                 val srcDir = java.io.File(tempDir, "files/$dirName")
                 if (srcDir.exists()) {
                     val destDir = java.io.File(context.filesDir, dirName)
                     if (!destDir.exists()) destDir.mkdirs()
                     srcDir.listFiles()?.forEach { file ->
-                        try {
-                            file.copyTo(java.io.File(destDir, file.name), overwrite = true)
-                        } catch (e: Exception) {
-                            android.util.Log.e("HandshakeMerge", "Failed to copy media file: ${file.name}", e)
+                        if (file.isFile) {
+                            try {
+                                val safeName = com.midknight.pixelnotes.domain.ZipSecurity.sanitizeFileName(file.name, "media.bin")
+                                val destFile = com.midknight.pixelnotes.domain.ZipSecurity.resolveSafeZipEntry(destDir, safeName)
+                                file.copyTo(destFile, overwrite = true)
+                            } catch (e: Exception) {
+                                android.util.Log.e("HandshakeMerge", "Failed to copy media file: ${file.name}", e)
+                            }
                         }
                     }
                 }
             }
-
-            tempDir.deleteRecursively()
         } catch (e: Exception) {
             android.util.Log.e("HandshakeMerge", "Error during record-level merge", e)
+        } finally {
+            tempDir.deleteRecursively()
         }
         return importCount
     }
