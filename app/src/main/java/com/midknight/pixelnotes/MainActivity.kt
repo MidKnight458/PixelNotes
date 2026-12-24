@@ -46,10 +46,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.midknight.pixelnotes.data.NoteDatabase
 import com.midknight.pixelnotes.domain.PdfExporter
+import com.midknight.pixelnotes.features.updates.presentation.AppUpdateViewModel
+import com.midknight.pixelnotes.features.updates.presentation.AppUpdateViewModelFactory
+import com.midknight.pixelnotes.features.updates.ui.AppUpdateDialog
+import com.midknight.pixelnotes.features.updates.ui.AppUpdateDialogGuard
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.SideMenu
 import com.midknight.pixelnotes.ui.screens.DrawingScreen
@@ -66,6 +73,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class MainActivity : ComponentActivity() {
     private lateinit var notesViewModel: NotesViewModel
+    private lateinit var appUpdateViewModel: AppUpdateViewModel
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,16 +82,50 @@ class MainActivity : ComponentActivity() {
         val database = NoteDatabase.getDatabase(this)
         val dao = database.noteDao()
         notesViewModel = ViewModelProvider(this, NotesViewModelFactory(dao, applicationContext))[NotesViewModel::class.java]
+        appUpdateViewModel = ViewModelProvider(this, AppUpdateViewModelFactory(applicationContext))[AppUpdateViewModel::class.java]
 
         handleIntent(intent)
 
         setContent {
             PixelNotesTheme {
                 val viewModel: NotesViewModel = notesViewModel
+                val updateState by appUpdateViewModel.state.collectAsState()
+                val updateController = appUpdateViewModel.controller
+                val lifecycleOwner = LocalLifecycleOwner.current
                 val notes by viewModel.notes.collectAsState()
                 val folders by viewModel.folders.collectAsState()
                 val context = LocalContext.current
                 val coroutineScope = rememberCoroutineScope()
+
+                var showUpdateDialog by remember { mutableStateOf(false) }
+                var updateDialogReadyPrompt by remember { mutableStateOf(false) }
+
+                LaunchedEffect(Unit) {
+                    updateController.checkOnceSilently()
+                }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            updateController.refreshInstallPermissionState()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                LaunchedEffect(updateState.pendingInstallPromptTag) {
+                    val tag = updateState.pendingInstallPromptTag ?: return@LaunchedEffect
+                    if (!AppUpdateDialogGuard.isOpen) {
+                        val consumed = updateController.consumeInstallPrompt()
+                        if (consumed == tag) {
+                            updateDialogReadyPrompt = true
+                            showUpdateDialog = true
+                        }
+                    }
+                }
                 
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val transitionState = remember { SeekableTransitionState(viewModel.currentScreen) }
@@ -468,6 +510,15 @@ class MainActivity : ComponentActivity() {
                                         onExportPxNote = { note -> pxNoteExportLauncher.launch("${note.note.title}.pxnote") },
                                         onImportPxNote = { pxNoteImportLauncher.launch(arrayOf("*/*")) },
                                         onImportPdf = { pdfImportLauncher.launch("application/pdf") },
+                                        updateState = updateState,
+                                        onOpenUpdateDialog = {
+                                            if (!AppUpdateDialogGuard.isOpen) {
+                                                updateDialogReadyPrompt = updateState.isReadyToInstall
+                                                showUpdateDialog = true
+                                            }
+                                        },
+                                        onDismissUpdateBanner = { updateController.dismissBanner() },
+                                        onRefreshUpdates = { updateController.checkForUpdate(silent = true) },
                                         viewModel = viewModel
                                     )
                                     1 -> DrawingScreen(
@@ -480,11 +531,39 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     )
-                                    2 -> SettingsScreen(viewModel = viewModel)
+                                    2 -> SettingsScreen(
+                                        viewModel = viewModel,
+                                        updateState = updateState,
+                                        onToggleAutoDownloadUpdates = { updateController.setAutoDownloadEnabled(it) },
+                                        onCheckForUpdates = { updateController.checkForUpdate(silent = false) },
+                                        onOpenUpdateDialog = {
+                                            if (!AppUpdateDialogGuard.isOpen) {
+                                                updateDialogReadyPrompt = updateState.isReadyToInstall
+                                                showUpdateDialog = true
+                                            }
+                                        }
+                                    )
                                 }
                             }
                         }
                     }
+                }
+
+                if (showUpdateDialog && updateState.availableUpdate != null) {
+                    AppUpdateDialog(
+                        state = updateState,
+                        installReadyPrompt = updateDialogReadyPrompt,
+                        onDismiss = {
+                            showUpdateDialog = false
+                            updateDialogReadyPrompt = false
+                        },
+                        onDownloadAndInstall = { updateController.downloadAndInstall() },
+                        onContinueInBackground = { updateController.continueDownloadInBackground() },
+                        onCancelDownload = { updateController.cancelDownload() },
+                        onInstallNow = { updateController.retryInstallDownloadedApk() },
+                        onOpenPermissionSettings = { updateController.openInstallPermissionSettings() },
+                        onOpenGitHub = { updateController.openReleaseInBrowser() }
+                    )
                 }
             }
         }

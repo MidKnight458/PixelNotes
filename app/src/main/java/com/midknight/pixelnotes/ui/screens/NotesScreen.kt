@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +49,8 @@ import coil.compose.AsyncImage
 import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
+import com.midknight.pixelnotes.features.updates.ui.AppUpdateBanner
 import com.midknight.pixelnotes.ui.components.*
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 import kotlinx.coroutines.launch
@@ -85,6 +88,10 @@ fun NotesScreen(
     onExportPxNote: (NoteWithPages) -> Unit,
     onImportPxNote: () -> Unit,
     onImportPdf: () -> Unit,
+    updateState: AppUpdateState = AppUpdateState(),
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: () -> Unit = {},
+    onRefreshUpdates: () -> Unit = {},
     viewModel: NotesViewModel
 ) {
     val context = LocalContext.current
@@ -577,65 +584,78 @@ fun NotesScreen(
                     }
                 )
             }) {
-                if (displayedFolders.isEmpty() && displayedNotes.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = if (searchQuery.isNotBlank()) "No matching results found" else "Empty folder", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
-                    }
-                } else {
-                    AnimatedContent(
-                        targetState = currentFolder to searchQuery,
-                        transitionSpec = {
-                            val isSearchChange = targetState.second != initialState.second
-                            if (isSearchChange) {
-                                fadeIn(tween(300)) togetherWith fadeOut(tween(300))
-                            } else {
-                                (slideInHorizontally(animationSpec = tween(400)) { width -> width } + fadeIn()).togetherWith(
-                                    slideOutHorizontally(animationSpec = tween(400)) { width -> -width / 2 } + fadeOut()
-                                )
-                            }
-                        },
-                        label = "GridTransition",
-                        modifier = Modifier.fillMaxSize()
-                    ) { (targetFolder, targetQuery) ->
-                        LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Adaptive(minSize = 220.dp), 
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp), 
-                        horizontalArrangement = Arrangement.spacedBy(16.dp), 
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    AppUpdateBanner(
+                        state = updateState,
+                        onOpenDialog = onOpenUpdateDialog,
+                        onDismiss = onDismissUpdateBanner
+                    )
+                    PullToRefreshBox(
+                        isRefreshing = updateState.isChecking,
+                        onRefresh = onRefreshUpdates,
+                        modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
-                            items(displayedFolders, key = { it.path }) { folderItem ->
-                                FolderCard(
-                                    folder = folderItem,
-                                    isSelected = viewModel.selectedFolders.any { it.path == folderItem.path },
-                                    onClick = { 
-                                        if (viewModel.selectedFolders.isNotEmpty() || selectedNotes.isNotEmpty()) {
-                                            haptic.click()
-                                            viewModel.toggleFolderSelection(folderItem)
-                                        } else {
-                                            searchQuery = ""
-                                            onFolderSelected(folderItem.path)
-                                        }
-                                    },
-                                    onLongClick = {},
-                                    onPositioned = { rect -> folderBounds[folderItem.path] = rect },
-                                    enabled = !isGestureActive && !isGuardActive
-                                )
+                        if (displayedFolders.isEmpty() && displayedNotes.isEmpty()) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(text = if (searchQuery.isNotBlank()) "No matching results found" else "Empty folder", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
                             }
-                            items(displayedNotes, key = { it.note.id }) { noteWP ->
-                                val isSelected = selectedNotes.any { it.note.id == noteWP.note.id }
-                                NoteCard(
-                                    noteWithPages = noteWP,
-                                    isSelected = isSelected,
-                                    onClick = { 
-                                        haptic.click()
-                                        if (selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty() || currentFolder == "Trash") onNoteLongClick(noteWP) else onNoteClick(noteWP) 
-                                    },
-                                    onLongClick = {},
-                                    onPositioned = { rect -> noteBounds[noteWP.note.id] = rect },
-                                    enabled = !isGestureActive && !isGuardActive
-                                )
+                        } else {
+                            AnimatedContent(
+                                targetState = currentFolder to searchQuery,
+                                transitionSpec = {
+                                    val isSearchChange = targetState.second != initialState.second
+                                    if (isSearchChange) {
+                                        fadeIn(tween(300)) togetherWith fadeOut(tween(300))
+                                    } else {
+                                        (slideInHorizontally(animationSpec = tween(400)) { width -> width } + fadeIn()).togetherWith(
+                                            slideOutHorizontally(animationSpec = tween(400)) { width -> -width / 2 } + fadeOut()
+                                        )
+                                    }
+                                },
+                                label = "GridTransition",
+                                modifier = Modifier.fillMaxSize()
+                            ) { (targetFolder, targetQuery) ->
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Adaptive(minSize = 220.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    items(displayedFolders, key = { it.path }) { folderItem ->
+                                        FolderCard(
+                                            folder = folderItem,
+                                            isSelected = viewModel.selectedFolders.any { it.path == folderItem.path },
+                                            onClick = {
+                                                if (viewModel.selectedFolders.isNotEmpty() || selectedNotes.isNotEmpty()) {
+                                                    haptic.click()
+                                                    viewModel.toggleFolderSelection(folderItem)
+                                                } else {
+                                                    searchQuery = ""
+                                                    onFolderSelected(folderItem.path)
+                                                }
+                                            },
+                                            onLongClick = {},
+                                            onPositioned = { rect -> folderBounds[folderItem.path] = rect },
+                                            enabled = !isGestureActive && !isGuardActive
+                                        )
+                                    }
+                                    items(displayedNotes, key = { it.note.id }) { noteWP ->
+                                        val isSelected = selectedNotes.any { it.note.id == noteWP.note.id }
+                                        NoteCard(
+                                            noteWithPages = noteWP,
+                                            isSelected = isSelected,
+                                            onClick = {
+                                                haptic.click()
+                                                if (selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty() || currentFolder == "Trash") onNoteLongClick(noteWP) else onNoteClick(noteWP)
+                                            },
+                                            onLongClick = {},
+                                            onPositioned = { rect -> noteBounds[noteWP.note.id] = rect },
+                                            enabled = !isGestureActive && !isGuardActive
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -653,8 +673,14 @@ fun NotesScreen(
             onDismiss = { showProfileDialog = false },
             onSignOut = { onSignOutClick(); showProfileDialog = false },
             onSignIn = { onSignInClick(); showProfileDialog = false },
-            onBackup = { viewModel.backupToCloud(context) },
-            onRestore = { viewModel.restoreFromCloudManual(context) },
+            onBackup = {
+                onRefreshUpdates()
+                viewModel.backupToCloud(context)
+            },
+            onRestore = {
+                onRefreshUpdates()
+                viewModel.restoreFromCloudManual(context)
+            },
             onPurge = { viewModel.purgeCloudData(context) },
             onLocalBackup = onLocalBackup,
             onLocalRestore = onLocalRestore
