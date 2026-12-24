@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -5,22 +7,78 @@ plugins {
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
 }
 
+val secretsProperties = Properties()
+val secretsPropertiesFile = rootProject.file("secrets.properties")
+if (secretsPropertiesFile.exists()) {
+    secretsPropertiesFile.inputStream().use { secretsProperties.load(it) }
+}
+val googleWebClientId = secretsProperties.getProperty("GOOGLE_WEB_CLIENT_ID")
+    ?.trim()
+    ?.removeSurrounding("\"")
+    ?: ""
+val escapedGoogleWebClientId = googleWebClientId
+    .replace("\\", "\\\\")
+    .replace("\"", "\\\"")
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+fun signingValue(propertyKey: String, envKey: String): String? {
+    val prop = keystoreProperties.getProperty(propertyKey)?.trim()
+    if (!prop.isNullOrEmpty()) return prop
+    return System.getenv(envKey)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+val releaseStoreFilePath = signingValue("storeFile", "PIXELNOTES_KEYSTORE_PATH")
+val releaseStorePassword = signingValue("storePassword", "PIXELNOTES_KEYSTORE_PASSWORD")
+val releaseKeyAlias = signingValue("keyAlias", "PIXELNOTES_KEY_ALIAS")
+val releaseKeyPassword = signingValue("keyPassword", "PIXELNOTES_KEY_PASSWORD")
+val releaseStoreFile = releaseStoreFilePath?.let { path ->
+    val candidate = file(path)
+    if (candidate.isAbsolute) candidate else rootProject.file(path)
+}
+val hasReleaseSigning = releaseStoreFile != null &&
+    releaseStoreFile.exists() &&
+    !releaseStorePassword.isNullOrEmpty() &&
+    !releaseKeyAlias.isNullOrEmpty() &&
+    !releaseKeyPassword.isNullOrEmpty()
+
 android {
     namespace = "com.midknight.pixelnotes"
-    compileSdk = 36 // Updated from version selection
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.midknight.pixelnotes"
         minSdk = 29
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.4.2-beta"
+        versionCode = 12
+        versionName = "1.5.0"
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             optimization {
                 enable = false
             }
@@ -35,6 +93,13 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            isReturnDefaultValues = true
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -42,6 +107,12 @@ android {
             excludes += "META-INF/DEPENDENCIES"
         }
     }
+}
+
+secrets {
+    propertiesFileName = "secrets.properties"
+    defaultPropertiesFileName = "secrets.defaults.properties"
+    ignoreList.add("GOOGLE_WEB_CLIENT_ID")
 }
 
 dependencies {
@@ -54,6 +125,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation("org.robolectric:robolectric:4.14.1")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -69,7 +143,7 @@ dependencies {
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
-    
+
     implementation("com.google.code.gson:gson:2.10.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.2")
     implementation("io.coil-kt:coil-compose:2.6.0")

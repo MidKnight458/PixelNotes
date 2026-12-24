@@ -14,9 +14,11 @@
 
 local.properties
 secrets.properties
+keystore.properties
 
 *.jks
 *.keystore
 pixelnoteskey
 
 app/release/
+build/releases/
