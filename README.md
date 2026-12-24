@@ -59,6 +59,7 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 - **Pro-Grade Swipe-to-Select:** Long-press and glide across cards to batch-select multiple notes and folders with smooth edge auto-scrolling and tactile feedback.
 - **Trash & Recovery:** Accidentally deleted a note? Restore it anytime from Trash, or empty the bin when you're ready.
 - **Built-in Storage Cleaner:** Reclaim device space in Settings with one-tap orphaned file cleanup.
+- **In-App Auto-Updater:** Stay up to date with automatic GitHub Releases checks, optional background downloads, progress banners, safe APK verification, and one-tap installation directly from Settings or the home screen.
 
 ---
 
@@ -88,8 +89,8 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v1.4.2-beta`**).
-3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted.
+2. Download the latest `.apk` file (currently **`v1.5.0`**).
+3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
 
@@ -124,14 +125,23 @@ Pixel Notes is actively evolving. Upcoming focus areas include:
    git clone https://github.com/MidKnight458/PixelNotes.git
    cd PixelNotes
    ```
-2. Create a `secrets.properties` file in the project root (ignored by Git) if you want to enable Google Sign-In / Drive Sync:
+2. Create a `secrets.properties` file in the project root (ignored by Git) if you want to enable Google Sign-In / Drive Sync (otherwise `secrets.defaults.properties` supplies an empty fallback so builds succeed):
    ```properties
    GOOGLE_WEB_CLIENT_ID=your_google_web_client_id
    ```
-3. Open the project in **Android Studio** (JDK 11+, Android SDK 36) or build from the command line:
+3. *(Optional)* Create a `keystore.properties` file in the project root (ignored by Git) to sign release builds with your production keystore (otherwise debug signing is used locally):
+   ```properties
+   storeFile=/absolute/path/to/your-release-keystore.jks
+   storePassword=your_store_password
+   keyAlias=your_key_alias
+   keyPassword=your_key_password
+   ```
+4. Open the project in **Android Studio** (JDK 11+, Android SDK 36) or build/test from the command line:
    ```bash
+   ./gradlew testDebugUnitTest
    ./gradlew assembleDebug
    ```
+5. To cut a local GitHub Release (no GitHub Actions), run `./scripts/release.sh vX.Y.Z` after bumping `versionCode` and `versionName` in `app/build.gradle.kts`. See [WORKFLOW.md](WORKFLOW.md) and [PROJECT_MEMORY.md](PROJECT_MEMORY.md).
 
 </details>
 
