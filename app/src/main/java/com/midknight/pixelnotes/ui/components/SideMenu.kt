@@ -32,8 +32,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -347,39 +345,31 @@ private fun FolderTreeNode(
             },
             onAddSubfolder = { onAddSubfolder(node.folder.path) }
         )
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false }
         ) {
-            DropdownMenuItem(
-                text = { Text("New Subfolder") },
-                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "New Subfolder",
+                leadingIcon = Icons.Rounded.CreateNewFolder,
                 onClick = {
-                    haptic.click()
                     showMenu = false
                     onAddSubfolder(node.folder.path)
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Rename") },
-                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Rename",
+                leadingIcon = Icons.Rounded.Edit,
                 onClick = {
-                    haptic.click()
                     showMenu = false
                     onRename(node.folder.path, node.folder.name)
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                },
+            ExpressiveMenuItem(
+                text = "Delete",
+                leadingIcon = Icons.Rounded.Delete,
+                destructive = true,
                 onClick = {
-                    haptic.heavyClick()
                     showMenu = false
                     onDelete(node.folder.path)
                 }

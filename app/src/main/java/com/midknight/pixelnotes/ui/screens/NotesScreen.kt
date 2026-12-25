@@ -120,8 +120,11 @@ import com.midknight.pixelnotes.features.appearance.NotesViewMode
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateBanner
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
+import com.midknight.pixelnotes.ui.components.ExpressiveDropdownMenu
 import com.midknight.pixelnotes.ui.components.ExpressiveFAB
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
+import com.midknight.pixelnotes.ui.components.ExpressiveMenuItem
+import com.midknight.pixelnotes.ui.components.ExpressiveMenuSectionHeader
 import com.midknight.pixelnotes.ui.components.FolderCard
 import com.midknight.pixelnotes.ui.components.NoteCard
 import com.midknight.pixelnotes.ui.components.SupporterAvatar
@@ -808,7 +811,10 @@ fun NotesScreen(
 
                     PullToRefreshBox(
                         isRefreshing = updateState.isChecking,
-                        onRefresh = onRefreshUpdates,
+                        onRefresh = {
+                            onRefreshUpdates()
+                            viewModel.triggerRealtimeSyncNow()
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
                         if (displayedFolders.isEmpty() && displayedNotes.isEmpty()) {
@@ -1021,10 +1027,11 @@ fun NotesViewModeButton(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             size = 40.dp
         )
-        DropdownMenu(
+        ExpressiveDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
+            ExpressiveMenuSectionHeader(title = "Layout")
             NotesViewMode.entries.forEach { mode ->
                 val icon = when (mode) {
                     NotesViewMode.GRID -> Icons.Rounded.GridView
@@ -1033,21 +1040,12 @@ fun NotesViewModeButton(
                     NotesViewMode.COMPACT_LIST -> Icons.Rounded.ViewHeadline
                 }
                 val isSelected = mode == currentMode
-                DropdownMenuItem(
-                    text = { Text(mode.label) },
-                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    trailingIcon = {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    },
+                ExpressiveMenuItem(
+                    text = mode.label,
+                    leadingIcon = icon,
+                    trailingIcon = if (isSelected) Icons.Rounded.Check else null,
+                    selected = isSelected,
                     onClick = {
-                        haptic.tick()
                         expanded = false
                         onModeSelected(mode)
                     }

@@ -11,11 +11,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixNormal
 import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -92,9 +94,9 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -153,13 +155,20 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.domain.PdfBitmapCache
 import com.midknight.pixelnotes.domain.TextData
 import com.midknight.pixelnotes.domain.ZipSecurity
+import com.midknight.pixelnotes.domain.computeInfiniteFocusTransform
+import com.midknight.pixelnotes.domain.computePaginatedFocusTransform
 import com.midknight.pixelnotes.domain.computePaginatedPinchTransform
 import com.midknight.pixelnotes.domain.isPalmRejectedByStylus
+import com.midknight.pixelnotes.ui.components.AudioNotesBottomSheet
 import com.midknight.pixelnotes.ui.components.AudioRecordingBar
+import com.midknight.pixelnotes.ui.components.AudioSaveReviewDialog
 import com.midknight.pixelnotes.ui.components.DrawingCanvas
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
+import com.midknight.pixelnotes.ui.components.ExpressiveDropdownMenu
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
-import com.midknight.pixelnotes.ui.components.FloatingAudioPlayer
+import com.midknight.pixelnotes.ui.components.ExpressiveMenuItem
+import com.midknight.pixelnotes.ui.components.ExpressiveMenuSectionHeader
+import com.midknight.pixelnotes.ui.components.FloatingAudioMiniPlayer
 import com.midknight.pixelnotes.ui.components.PagesSidebar
 import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 import com.midknight.pixelnotes.ui.viewmodels.DrawingTool
@@ -265,6 +274,7 @@ fun DrawingTopBar(
     showBottomBar: Boolean,
     activePaperStyle: Int,
     canvasColors: List<Int>,
+    activeCanvasColor: Int = -1,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
@@ -335,18 +345,33 @@ fun DrawingTopBar(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         canvasColors.forEach { colorArgb ->
+                            val isSelectedColor = activeCanvasColor == colorArgb
                             Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(CircleShape)
                                     .background(if (colorArgb == -1) Color.White else Color(colorArgb))
-                                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    .border(
+                                        width = if (isSelectedColor) 2.5.dp else 1.5.dp,
+                                        color = if (isSelectedColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = CircleShape
+                                    )
                                     .clickable {
                                         haptic.click()
                                         onSelectCanvasColor(colorArgb)
                                         showCanvasStyleDialog = false
-                                    }
-                            )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelectedColor) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected color",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     TextButton(
@@ -369,50 +394,47 @@ fun DrawingTopBar(
     }
 
     val insertMenu: @Composable () -> Unit = {
-        DropdownMenu(expanded = showInsertMenu, onDismissRequest = { showInsertMenu = false }) {
+        ExpressiveDropdownMenu(expanded = showInsertMenu, onDismissRequest = { showInsertMenu = false }) {
+            ExpressiveMenuSectionHeader(title = "Insert")
             if (!isInfiniteCanvas) {
-                DropdownMenuItem(
-                    text = { Text("Add Page") },
-                    trailingIcon = { Icon(Icons.Rounded.InsertPageBreak, contentDescription = null) },
+                ExpressiveMenuItem(
+                    text = "Add Page",
+                    leadingIcon = Icons.Rounded.InsertPageBreak,
                     onClick = {
-                        haptic.click()
                         showInsertMenu = false
                         onAddPage()
                     }
                 )
             }
-            DropdownMenuItem(
-                text = { Text("Import Image") },
-                trailingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Import Image",
+                leadingIcon = Icons.Rounded.Image,
                 onClick = {
-                    haptic.click()
                     showInsertMenu = false
                     onImportImage()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Take Photo") },
-                trailingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Take Photo",
+                leadingIcon = Icons.Rounded.PhotoCamera,
                 onClick = {
-                    haptic.click()
                     showInsertMenu = false
                     onTakePhoto()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Record Audio") },
-                trailingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Record Audio",
+                leadingIcon = Icons.Rounded.Mic,
                 onClick = {
-                    haptic.click()
                     showInsertMenu = false
                     onRecordAudio()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Rename Note") },
-                trailingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveMenuItem(
+                text = "Rename Note",
+                leadingIcon = Icons.Rounded.Edit,
                 onClick = {
-                    haptic.click()
                     showInsertMenu = false
                     onOpenRenameDialog()
                 }
@@ -421,40 +443,37 @@ fun DrawingTopBar(
     }
 
     val exportMenu: @Composable () -> Unit = {
-        DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
-            DropdownMenuItem(
-                text = { Text("Save as PDF") },
-                trailingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
+        ExpressiveDropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
+            ExpressiveMenuSectionHeader(title = "Export")
+            ExpressiveMenuItem(
+                text = "Save as PDF",
+                leadingIcon = Icons.Rounded.PictureAsPdf,
                 onClick = {
-                    haptic.click()
                     showExportMenu = false
                     onSavePdf()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Share as PDF") },
-                trailingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Share as PDF",
+                leadingIcon = Icons.Rounded.Share,
                 onClick = {
-                    haptic.click()
                     showExportMenu = false
                     onSharePdf()
                 }
             )
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text("Save as .pxnote") },
-                trailingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            ExpressiveMenuItem(
+                text = "Save as .pxnote",
+                leadingIcon = Icons.Rounded.FileUpload,
                 onClick = {
-                    haptic.click()
                     showExportMenu = false
                     onSavePxNote()
                 }
             )
-            DropdownMenuItem(
-                text = { Text("Share as .pxnote") },
-                trailingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+            ExpressiveMenuItem(
+                text = "Share as .pxnote",
+                leadingIcon = Icons.Rounded.Share,
                 onClick = {
-                    haptic.click()
                     showExportMenu = false
                     onSharePxNote()
                 }
@@ -545,72 +564,60 @@ fun DrawingTopBar(
                         onClick = { showMoreMenu = true },
                         size = 40.dp
                     )
-                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Rename: $title", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                    ExpressiveDropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                        ExpressiveMenuItem(
+                            text = "Rename: $title",
+                            leadingIcon = Icons.Rounded.Edit,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onOpenRenameDialog()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Page style & background") },
-                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Page style & background",
+                            leadingIcon = Icons.Rounded.Tune,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 showCanvasStyleDialog = true
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(if (showBottomBar) "Hide toolbar" else "Show toolbar") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = if (showBottomBar) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = null
-                                )
-                            },
+                        ExpressiveMenuItem(
+                            text = if (showBottomBar) "Hide toolbar" else "Show toolbar",
+                            leadingIcon = if (showBottomBar) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onToggleBottomBar()
                             }
                         )
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text("Save as PDF") },
-                            leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        ExpressiveMenuItem(
+                            text = "Save as PDF",
+                            leadingIcon = Icons.Rounded.PictureAsPdf,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onSavePdf()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Share as PDF") },
-                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Share as PDF",
+                            leadingIcon = Icons.Rounded.Share,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onSharePdf()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Save as .pxnote") },
-                            leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Save as .pxnote",
+                            leadingIcon = Icons.Rounded.FileUpload,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onSavePxNote()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Share as .pxnote") },
-                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Share as .pxnote",
+                            leadingIcon = Icons.Rounded.Share,
                             onClick = {
-                                haptic.click()
                                 showMoreMenu = false
                                 onSharePxNote()
                             }
@@ -746,26 +753,31 @@ fun DrawingTopBar(
                             tooltip = "Paper style",
                             onClick = { showPaperMenu = true }
                         )
-                        DropdownMenu(expanded = showPaperMenu, onDismissRequest = { showPaperMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Blank") },
-                                trailingIcon = { Icon(Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null) },
-                                onClick = { haptic.click(); onSelectPaperStyle(0); showPaperMenu = false }
+                        ExpressiveDropdownMenu(expanded = showPaperMenu, onDismissRequest = { showPaperMenu = false }) {
+                            ExpressiveMenuSectionHeader(title = "Paper template")
+                            ExpressiveMenuItem(
+                                text = "Blank",
+                                leadingIcon = Icons.Rounded.CheckBoxOutlineBlank,
+                                selected = activePaperStyle == 0,
+                                onClick = { onSelectPaperStyle(0); showPaperMenu = false }
                             )
-                            DropdownMenuItem(
-                                text = { Text("Lined") },
-                                trailingIcon = { Icon(Icons.Rounded.ViewHeadline, contentDescription = null) },
-                                onClick = { haptic.click(); onSelectPaperStyle(1); showPaperMenu = false }
+                            ExpressiveMenuItem(
+                                text = "Lined",
+                                leadingIcon = Icons.Rounded.ViewHeadline,
+                                selected = activePaperStyle == 1,
+                                onClick = { onSelectPaperStyle(1); showPaperMenu = false }
                             )
-                            DropdownMenuItem(
-                                text = { Text("Grid") },
-                                trailingIcon = { Icon(Icons.Rounded.GridOn, contentDescription = null) },
-                                onClick = { haptic.click(); onSelectPaperStyle(2); showPaperMenu = false }
+                            ExpressiveMenuItem(
+                                text = "Grid",
+                                leadingIcon = Icons.Rounded.GridOn,
+                                selected = activePaperStyle == 2,
+                                onClick = { onSelectPaperStyle(2); showPaperMenu = false }
                             )
-                            DropdownMenuItem(
-                                text = { Text("Dotted") },
-                                trailingIcon = { Icon(Icons.Rounded.Grain, contentDescription = null) },
-                                onClick = { haptic.click(); onSelectPaperStyle(3); showPaperMenu = false }
+                            ExpressiveMenuItem(
+                                text = "Dotted",
+                                leadingIcon = Icons.Rounded.Grain,
+                                selected = activePaperStyle == 3,
+                                onClick = { onSelectPaperStyle(3); showPaperMenu = false }
                             )
                         }
                     }
@@ -776,32 +788,37 @@ fun DrawingTopBar(
                             tooltip = "Canvas color",
                             onClick = { showCanvasColorMenu = true }
                         )
-                        DropdownMenu(expanded = showCanvasColorMenu, onDismissRequest = { showCanvasColorMenu = false }) {
+                        ExpressiveDropdownMenu(expanded = showCanvasColorMenu, onDismissRequest = { showCanvasColorMenu = false }) {
+                            ExpressiveMenuSectionHeader(title = "Canvas color")
                             canvasColors.forEach { colorArgb ->
-                                DropdownMenuItem(
-                                    text = { Text(if (colorArgb == -1) "Default White" else "Solid Color") },
-                                    trailingIcon = {
+                                val isSelectedColor = activeCanvasColor == colorArgb
+                                ExpressiveMenuItem(
+                                    text = if (colorArgb == -1) "Default White" else "Solid Color",
+                                    selected = isSelectedColor,
+                                    trailingContent = {
                                         Box(
                                             modifier = Modifier
                                                 .size(22.dp)
                                                 .clip(CircleShape)
                                                 .background(if (colorArgb == -1) Color.White else Color(colorArgb))
-                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                                .border(
+                                                    if (isSelectedColor) 2.dp else 1.dp,
+                                                    if (isSelectedColor) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                    CircleShape
+                                                )
                                         )
                                     },
                                     onClick = {
-                                        haptic.click()
                                         onSelectCanvasColor(colorArgb)
                                         showCanvasColorMenu = false
                                     }
                                 )
                             }
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                            DropdownMenuItem(
-                                text = { Text("Set Page Background") },
-                                trailingIcon = { Icon(Icons.Rounded.Wallpaper, contentDescription = null) },
+                            ExpressiveMenuItem(
+                                text = "Set Page Background",
+                                leadingIcon = Icons.Rounded.Wallpaper,
                                 onClick = {
-                                    haptic.click()
                                     showCanvasColorMenu = false
                                     onPickBackgroundImage()
                                 }
@@ -906,6 +923,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
 
     var showToolOptions by remember { mutableStateOf(false) }
     var showPagesPanel by remember { mutableStateOf(false) }
+    var showAudioSheet by remember { mutableStateOf(false) }
     var showBottomBar by remember { mutableStateOf(true) }
     var showContextMenu by remember { mutableStateOf(false) }
     var showColorPicker by remember { mutableStateOf(false) }
@@ -933,17 +951,76 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
         0xFFFFF3E0.toInt()
     )
 
+    val allNoteAudios = viewModel.currentPages.flatMapIndexed { pIdx, page ->
+        page.audioData.map { pIdx to it }
+    }
     val activePageAudios = viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.audioData ?: emptyList()
     val safeStem = ZipSecurity.sanitizeFileName(viewModel.currentTitle, "note")
+    val sidebarContent: @Composable () -> Unit = {
+        PagesSidebar(
+            pages = viewModel.currentPages,
+            activePageIndex = viewModel.activePageIndex,
+            hasCopiedPage = viewModel.hasCopiedPage,
+            onSelectPage = { index ->
+                viewModel.activePageIndex = index
+                coroutineScope.launch { listState.animateScrollToItem(index) }
+            },
+            onAddPage = { viewModel.addNewPage() },
+            onInsertPageBefore = { index -> viewModel.insertPageAt(index) },
+            onInsertPageAfter = { index -> viewModel.insertPageAt(index + 1) },
+            onCopyPage = { index ->
+                viewModel.copyPageAt(index)
+                Toast.makeText(context, "Page ${index + 1} copied", Toast.LENGTH_SHORT).show()
+            },
+            onPastePageAfter = { index ->
+                if (viewModel.pastePageAfter(index)) {
+                    Toast.makeText(context, "Page pasted", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDuplicatePage = { index -> viewModel.duplicatePageAt(index) },
+            onMovePage = { from, to -> viewModel.movePage(from, to) },
+            onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
+            onClearPage = { index -> viewModel.clearPageAt(index) },
+            onDeletePage = { index -> viewModel.deletePageAt(index) },
+            onCollapse = { showPagesPanel = false }
+        )
+    }
 
     Scaffold(containerColor = MaterialTheme.colorScheme.surfaceContainer) { paddingValues ->
-        BoxWithConstraints(
+        Row(
             modifier = Modifier
                 .padding(paddingValues)
                 .fillMaxSize()
-                .clipToBounds(),
-            contentAlignment = Alignment.Center
         ) {
+            if (!isCompactPhone && !viewModel.isCurrentNoteInfinite) {
+                AnimatedVisibility(
+                    visible = showPagesPanel,
+                    enter = expandHorizontally(
+                        expandFrom = Alignment.Start,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ) + slideInHorizontally(initialOffsetX = { -it }),
+                    exit = shrinkHorizontally(
+                        shrinkTowards = Alignment.Start,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ) + slideOutHorizontally(targetOffsetX = { -it })
+                ) {
+                    sidebarContent()
+                }
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clipToBounds(),
+                contentAlignment = Alignment.Center
+            ) {
             val maxHeightPx = constraints.maxHeight.toFloat()
             val scaleAnim = remember { Animatable(1f) }
             val offsetAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -951,6 +1028,53 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
 
             val currentScale = scaleAnim.value
             val currentOffset = offsetAnim.value
+            val focusRequest = viewModel.pendingAudioFocusRequest
+
+            LaunchedEffect(focusRequest) {
+                val target = focusRequest ?: return@LaunchedEffect
+                if (viewModel.isCurrentNoteInfinite) {
+                    val vp = if (viewportSize.width > 0 && viewportSize.height > 0) {
+                        Size(viewportSize.width.toFloat(), viewportSize.height.toFloat())
+                    } else {
+                        Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+                    }
+                    val (pan, zoom) = computeInfiniteFocusTransform(
+                        anchorX = target.x,
+                        anchorY = target.y,
+                        anchorWidth = target.width,
+                        anchorHeight = target.height,
+                        viewportSize = vp
+                    )
+                    viewModel.cameraPan = pan
+                    viewModel.cameraZoom = zoom
+                } else {
+                    if (target.pageIndex in viewModel.currentPages.indices) {
+                        viewModel.activePageIndex = target.pageIndex
+                        listState.animateScrollToItem(target.pageIndex)
+                    }
+                    val vp = Size(
+                        viewportSize.width.coerceAtLeast(constraints.maxWidth).toFloat(),
+                        viewportSize.height.coerceAtLeast(constraints.maxHeight).toFloat()
+                    )
+                    val (scale, offset) = computePaginatedFocusTransform(
+                        anchorX = target.x,
+                        anchorY = target.y,
+                        anchorWidth = target.width,
+                        anchorHeight = target.height,
+                        viewportSize = vp
+                    )
+                    launch { scaleAnim.animateTo(scale, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                    launch { offsetAnim.animateTo(offset, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                }
+                viewModel.pendingAudioFocusRequest = null
+            }
+
+            LaunchedEffect(viewModel.focusedAudioHighlightId) {
+                if (viewModel.focusedAudioHighlightId != null) {
+                    kotlinx.coroutines.delay(2400L)
+                    viewModel.focusedAudioHighlightId = null
+                }
+            }
 
             LaunchedEffect(listState) {
                 snapshotFlow { listState.layoutInfo }.collect { layoutInfo ->
@@ -1042,6 +1166,18 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 viewModel.cameraPan = p
                                 viewModel.cameraZoom = z
                             },
+                            audios = page.audioData,
+                            focusedAudioHighlightId = viewModel.focusedAudioHighlightId,
+                            isPinPlacementMode = viewModel.pendingAudioPinPlacementId != null,
+                            onAudioPinPlace = { x, y ->
+                                viewModel.pendingAudioPinPlacementId?.let { id ->
+                                    viewModel.linkAudioToLocation(0, id, x, y)
+                                }
+                            },
+                            onAudioPinTap = { audio ->
+                                viewModel.playAudio(audio.uri, audio.id, 0)
+                                viewModel.requestFocusOnAudio(0, audio)
+                            },
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1049,47 +1185,9 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             } else {
                 val density = LocalDensity.current
                 val baseHeightDp = with(density) { (maxHeightPx * 0.90f).toDp() }
-                val sidebarContent: @Composable () -> Unit = {
-                    PagesSidebar(
-                        pages = viewModel.currentPages,
-                        activePageIndex = viewModel.activePageIndex,
-                        hasCopiedPage = viewModel.hasCopiedPage,
-                        onSelectPage = { index ->
-                            viewModel.activePageIndex = index
-                            coroutineScope.launch { listState.animateScrollToItem(index) }
-                        },
-                        onAddPage = { viewModel.addNewPage() },
-                        onInsertPageBefore = { index -> viewModel.insertPageAt(index) },
-                        onInsertPageAfter = { index -> viewModel.insertPageAt(index + 1) },
-                        onCopyPage = { index ->
-                            viewModel.copyPageAt(index)
-                            Toast.makeText(context, "Page ${index + 1} copied", Toast.LENGTH_SHORT).show()
-                        },
-                        onPastePageAfter = { index ->
-                            if (viewModel.pastePageAfter(index)) {
-                                Toast.makeText(context, "Page pasted", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        onDuplicatePage = { index -> viewModel.duplicatePageAt(index) },
-                        onMovePage = { from, to -> viewModel.movePage(from, to) },
-                        onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
-                        onClearPage = { index -> viewModel.clearPageAt(index) },
-                        onDeletePage = { index -> viewModel.deletePageAt(index) },
-                        onCollapse = { showPagesPanel = false }
-                    )
-                }
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        if (!isCompactPhone) {
-                            AnimatedVisibility(
-                                visible = showPagesPanel,
-                                enter = slideInHorizontally(initialOffsetX = { -it }),
-                                exit = slideOutHorizontally(targetOffsetX = { -it })
-                            ) {
-                                sidebarContent()
-                            }
-                        }
 
                         Box(
                             modifier = Modifier
@@ -1247,6 +1345,18 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                             onCommitSelection = { viewModel.commitSelection() },
                                             onSelectionLongPress = { showContextMenu = true },
                                             onCameraChange = { _, _ -> },
+                                            audios = page.audioData,
+                                            focusedAudioHighlightId = viewModel.focusedAudioHighlightId,
+                                            isPinPlacementMode = viewModel.pendingAudioPinPlacementId != null,
+                                            onAudioPinPlace = { x, y ->
+                                                viewModel.pendingAudioPinPlacementId?.let { id ->
+                                                    viewModel.linkAudioToLocation(index, id, x, y)
+                                                }
+                                            },
+                                            onAudioPinTap = { audio ->
+                                                viewModel.playAudio(audio.uri, audio.id, index)
+                                                viewModel.requestFocusOnAudio(index, audio)
+                                            },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -1257,16 +1367,9 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
             }
 
-            val tabletSidebarOffset by animateDpAsState(
-                targetValue = if (!isCompactPhone && !viewModel.isCurrentNoteInfinite && showPagesPanel) 248.dp else 0.dp,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-                label = "tabletSidebarOffset"
-            )
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = tabletSidebarOffset)
                     .statusBarsPadding()
                     .padding(top = 12.dp, start = 12.dp, end = 12.dp)
                     .align(Alignment.TopCenter)
@@ -1285,6 +1388,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     showBottomBar = showBottomBar,
                     activePaperStyle = viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.paperStyle ?: 0,
                     canvasColors = canvasColors,
+                    activeCanvasColor = viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.canvasColor ?: -1,
                     onBack = onBack,
                     onUndo = { viewModel.undo() },
                     onRedo = { viewModel.redo() },
@@ -1359,56 +1463,83 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     }
                 }
 
+                if (viewModel.pendingAudioPinPlacementId != null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        tonalElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Tap page to link voice note",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            TextButton(
+                                onClick = {
+                                    haptic.click()
+                                    viewModel.pendingAudioPinPlacementId = null
+                                }
+                            ) {
+                                Text("Cancel")
+                            }
+                        }
+                    }
+                }
+
                 if (viewModel.isRecording) {
                     AudioRecordingBar(
                         recordingDurationMs = viewModel.recordingDuration,
                         recordingAmplitude = viewModel.recordingAmplitude,
+                        isPaused = viewModel.isRecordingPaused,
+                        onPauseResume = {
+                            if (viewModel.isRecordingPaused) viewModel.resumeRecording() else viewModel.pauseRecording()
+                        },
                         onCancel = { viewModel.cancelRecording() },
-                        onStopAndSave = { viewModel.stopRecording() }
+                        onStopAndSave = { viewModel.finishRecordingToReview() }
                     )
                 }
 
-                DropdownMenu(
+                ExpressiveDropdownMenu(
                     expanded = showContextMenu,
                     onDismissRequest = { showContextMenu = false }
                 ) {
                     if (!viewModel.isSelectionEmpty) {
-                        DropdownMenuItem(
-                            text = { Text("Copy") },
-                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Copy",
+                            leadingIcon = Icons.Rounded.ContentCopy,
                             onClick = {
-                                haptic.click()
                                 viewModel.copySelection()
                                 showContextMenu = false
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Duplicate") },
-                            leadingIcon = { Icon(Icons.Rounded.ContentPasteGo, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Duplicate",
+                            leadingIcon = Icons.Rounded.ContentPasteGo,
                             onClick = {
-                                haptic.click()
                                 viewModel.duplicateSelection()
                                 showContextMenu = false
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            },
+                        ExpressiveMenuItem(
+                            text = "Delete",
+                            leadingIcon = Icons.Rounded.DeleteOutline,
+                            destructive = true,
                             onClick = {
-                                haptic.heavyClick()
                                 viewModel.deleteSelection()
                                 showContextMenu = false
                             }
                         )
                     }
                     if (!viewModel.isClipboardEmpty) {
-                        DropdownMenuItem(
-                            text = { Text("Paste") },
-                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
+                        ExpressiveMenuItem(
+                            text = "Paste",
+                            leadingIcon = Icons.Rounded.ContentPaste,
                             onClick = {
-                                haptic.click()
                                 viewModel.pasteSelection(viewModel.activePageIndex)
                                 showContextMenu = false
                             }
@@ -1418,7 +1549,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             }
 
             if (isCompactPhone && !viewModel.isCurrentNoteInfinite) {
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showPagesPanel,
                     enter = fadeIn(),
                     exit = fadeOut(),
@@ -1434,7 +1565,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             }
                     )
                 }
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showPagesPanel,
                     enter = slideInHorizontally(initialOffsetX = { -it }),
                     exit = slideOutHorizontally(targetOffsetX = { -it }),
@@ -1507,28 +1638,26 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = tabletSidebarOffset, bottom = 20.dp)
+                    .padding(bottom = 20.dp)
                     .zIndex(5f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (activePageAudios.isNotEmpty()) {
-                    FloatingAudioPlayer(
-                        audios = activePageAudios,
-                        activeAudioId = viewModel.activeAudioId,
-                        isPlaying = viewModel.isPlaying,
-                        playbackProgress = viewModel.playbackProgress,
-                        currentAudioDurationMs = viewModel.currentAudioDuration,
-                        onTogglePlay = { audio ->
-                            viewModel.playAudio(audio.uri, audio.id, viewModel.activePageIndex)
-                        },
-                        onSeek = { progress -> viewModel.seekAudio(progress) },
-                        onStop = { viewModel.stopAudio() },
-                        onDelete = { audio ->
-                            viewModel.deleteAudioNote(viewModel.activePageIndex, audio.id)
-                        }
-                    )
-                }
+                FloatingAudioMiniPlayer(
+                    audios = activePageAudios,
+                    activeAudioId = viewModel.activeAudioId,
+                    isPlaying = viewModel.isPlaying,
+                    playbackProgress = viewModel.playbackProgress,
+                    currentAudioDurationMs = viewModel.currentAudioDuration,
+                    onTogglePlay = { audio ->
+                        viewModel.playAudio(audio.uri, audio.id, viewModel.activePageIndex)
+                    },
+                    onSeek = { progress -> viewModel.seekAudio(progress) },
+                    onFocus = { audio ->
+                        viewModel.requestFocusOnAudio(viewModel.activePageIndex, audio)
+                    },
+                    onStop = { viewModel.stopAudio() }
+                )
 
                 AnimatedVisibility(
                     visible = showBottomBar,
@@ -1671,12 +1800,13 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                         onClick = { fontMenuExpanded = true },
                                                         isSquareEdge = true
                                                     )
-                                                    DropdownMenu(expanded = fontMenuExpanded, onDismissRequest = { fontMenuExpanded = false }) {
+                                                    ExpressiveDropdownMenu(expanded = fontMenuExpanded, onDismissRequest = { fontMenuExpanded = false }) {
+                                                        ExpressiveMenuSectionHeader(title = "Font")
                                                         listOf("Default", "Serif", "Monospace", "Cursive").forEach { builtIn ->
-                                                            DropdownMenuItem(
-                                                                text = { Text(builtIn) },
+                                                            ExpressiveMenuItem(
+                                                                text = builtIn,
+                                                                selected = selectedFontName == builtIn,
                                                                 onClick = {
-                                                                    haptic.click()
                                                                     viewModel.currentFontName = builtIn
                                                                     selectedFontName = builtIn
                                                                     fontMenuExpanded = false
@@ -1684,10 +1814,10 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                             )
                                                         }
                                                         customFonts.forEach { font ->
-                                                            DropdownMenuItem(
-                                                                text = { Text(font.name) },
+                                                            ExpressiveMenuItem(
+                                                                text = font.name,
+                                                                selected = selectedFontName == font.name,
                                                                 onClick = {
-                                                                    haptic.click()
                                                                     viewModel.currentFontName = font.name
                                                                     selectedFontName = font.name
                                                                     fontMenuExpanded = false
@@ -1769,21 +1899,31 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                     )
                                 }
                                 CapsuleDivider()
-                                ExpressiveIconButton(
-                                    icon = Icons.Rounded.Mic,
-                                    contentDescription = if (viewModel.isRecording) "Stop recording" else "Record audio",
-                                    tooltip = "Audio",
-                                    selected = viewModel.isRecording,
-                                    containerColor = if (viewModel.isRecording) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
-                                    contentColor = if (viewModel.isRecording) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                                    onClick = {
-                                        if (viewModel.isRecording) {
-                                            viewModel.stopRecording()
-                                        } else {
-                                            startAudioRecording()
+                                BadgedBox(
+                                    badge = {
+                                        if (allNoteAudios.isNotEmpty() && !viewModel.isRecording) {
+                                            Badge {
+                                                Text(allNoteAudios.size.toString())
+                                            }
                                         }
                                     }
-                                )
+                                ) {
+                                    ExpressiveIconButton(
+                                        icon = Icons.Rounded.Mic,
+                                        contentDescription = if (viewModel.isRecording) "Stop recording" else "Voice notes",
+                                        tooltip = "Voice notes",
+                                        selected = viewModel.isRecording || showAudioSheet,
+                                        containerColor = if (viewModel.isRecording) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
+                                        contentColor = if (viewModel.isRecording) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
+                                        onClick = {
+                                            if (viewModel.isRecording) {
+                                                viewModel.finishRecordingToReview()
+                                            } else {
+                                                showAudioSheet = true
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1803,7 +1943,47 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 18.dp)
                 )
             }
+            }
         }
+    }
+
+    if (showAudioSheet) {
+        AudioNotesBottomSheet(
+            audios = allNoteAudios,
+            activeAudioId = viewModel.activeAudioId,
+            isPlaying = viewModel.isPlaying,
+            onDismiss = { showAudioSheet = false },
+            onRecordNew = { startAudioRecording() },
+            onTogglePlay = { pageIdx, audio ->
+                viewModel.playAudio(audio.uri, audio.id, pageIdx)
+            },
+            onFocusAudio = { pageIdx, audio ->
+                viewModel.requestFocusOnAudio(pageIdx, audio)
+            },
+            onRelinkAudio = { _, audio ->
+                viewModel.pendingAudioPinPlacementId = audio.id
+            },
+            onRenameAudio = { pageIdx, audio, newTitle ->
+                viewModel.renameAudioNote(pageIdx, audio.id, newTitle)
+            },
+            onDeleteAudio = { pageIdx, audio ->
+                viewModel.deleteAudioNote(pageIdx, audio.id)
+            }
+        )
+    }
+
+    viewModel.pendingRecordedAudio?.let { draft ->
+        val defaultName = "Voice note ${allNoteAudios.size + 1}"
+        AudioSaveReviewDialog(
+            draft = draft,
+            defaultTitle = defaultName,
+            onSave = { title, startPinPlacement ->
+                viewModel.commitPendingAudio(title, startPinPlacement)
+            },
+            onDiscard = {
+                viewModel.discardPendingAudio()
+            }
+        )
     }
 
     if (showRenameNoteDialog) {
@@ -1864,22 +2044,23 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             onClick = { fontMenuExpanded = true },
                             isSquareEdge = true
                         )
-                        DropdownMenu(expanded = fontMenuExpanded, onDismissRequest = { fontMenuExpanded = false }) {
+                        ExpressiveDropdownMenu(expanded = fontMenuExpanded, onDismissRequest = { fontMenuExpanded = false }) {
+                            ExpressiveMenuSectionHeader(title = "Font")
                             listOf("Default", "Serif", "Monospace", "Cursive").forEach { builtIn ->
-                                DropdownMenuItem(
-                                    text = { Text(builtIn) },
+                                ExpressiveMenuItem(
+                                    text = builtIn,
+                                    selected = selectedFontName == builtIn,
                                     onClick = {
-                                        haptic.click()
                                         selectedFontName = builtIn
                                         fontMenuExpanded = false
                                     }
                                 )
                             }
                             customFonts.forEach { font ->
-                                DropdownMenuItem(
-                                    text = { Text(font.name) },
+                                ExpressiveMenuItem(
+                                    text = font.name,
+                                    selected = selectedFontName == font.name,
                                     onClick = {
-                                        haptic.click()
                                         selectedFontName = font.name
                                         fontMenuExpanded = false
                                     }
