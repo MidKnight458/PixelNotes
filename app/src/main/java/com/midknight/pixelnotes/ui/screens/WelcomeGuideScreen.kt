@@ -7,7 +7,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,12 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,9 +66,8 @@ import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
+import com.midknight.pixelnotes.ui.components.ExpressiveWavyProgressIndicator
 import com.midknight.pixelnotes.ui.components.SupporterAvatar
-import kotlin.math.PI
-import kotlin.math.sin
 
 private const val TOTAL_WELCOME_STEPS = 4
 
@@ -130,11 +124,9 @@ fun WelcomeGuideScreen(
                     Text("Skip")
                 }
             }
-            WavyStepProgressIndicator(
+            ExpressiveWavyProgressIndicator(
                 progress = progress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(14.dp)
+                modifier = Modifier.fillMaxWidth()
             )
         }
 
@@ -242,56 +234,6 @@ fun WelcomeGuideScreen(
 }
 
 @Composable
-private fun WavyStepProgressIndicator(
-    progress: Float,
-    modifier: Modifier = Modifier
-) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val clamped = progress.coerceIn(0f, 1f)
-
-    Canvas(modifier = modifier) {
-        val midY = size.height / 2f
-        val activeEnd = size.width * clamped
-        val waveAmplitude = size.height * 0.28f
-        val waveLength = 54f
-        val strokePx = 4.dp.toPx()
-
-        drawLine(
-            color = trackColor,
-            start = Offset(activeEnd, midY),
-            end = Offset(size.width, midY),
-            strokeWidth = strokePx * 0.8f,
-            cap = StrokeCap.Round
-        )
-
-        if (activeEnd > 0f) {
-            val path = Path().apply {
-                moveTo(0f, midY)
-                var x = 0f
-                val step = 4f
-                while (x <= activeEnd) {
-                    val y = midY + (sin((x / waveLength) * 2.0 * PI) * waveAmplitude).toFloat()
-                    lineTo(x, y)
-                    x += step
-                }
-            }
-            drawPath(
-                path = path,
-                color = activeColor,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
-        }
-
-        drawCircle(
-            color = activeColor,
-            radius = 3.dp.toPx(),
-            center = Offset(size.width - 3.dp.toPx(), midY)
-        )
-    }
-}
-
-@Composable
 private fun WelcomeOverviewStep() {
     Box(
         modifier = Modifier
@@ -300,10 +242,10 @@ private fun WelcomeOverviewStep() {
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color(0xFF1A56DB),
+                        Color(0xFF1D4ED8),
                         Color(0xFF1A73E8),
-                        Color(0xFF1EA7FF),
-                        Color(0xFF7C8CFF)
+                        Color(0xFF06B6D4),
+                        Color(0xFF6366F1)
                     )
                 )
             ),

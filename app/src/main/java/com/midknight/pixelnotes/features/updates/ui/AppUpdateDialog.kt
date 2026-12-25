@@ -23,7 +23,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +44,7 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
+import com.midknight.pixelnotes.ui.components.ExpressiveWavyProgressIndicator
 import java.util.Locale
 
 object AppUpdateDialogGuard {
@@ -269,12 +269,10 @@ fun AppUpdateDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val effectiveTotal = if (state.totalBytes > 0L) state.totalBytes else update.apkSizeBytes
                         if (effectiveTotal > 0L) {
-                            LinearProgressIndicator(
-                                progress = { state.downloadProgress.coerceIn(0f, 1f) },
+                            ExpressiveWavyProgressIndicator(
+                                progress = state.downloadProgress.coerceIn(0f, 1f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
                                     .semantics {
                                         contentDescription = "Download progress ${state.downloadPercent} percent"
                                     }
@@ -296,11 +294,13 @@ fun AppUpdateDialog(
                                 )
                             }
                         } else {
-                            LinearProgressIndicator(
+                            ExpressiveWavyProgressIndicator(
+                                progress = null,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .semantics {
+                                        contentDescription = "Downloading update"
+                                    }
                             )
                             Text(
                                 text = "Downloading ${formatMegabytes(state.receivedBytes)}...",

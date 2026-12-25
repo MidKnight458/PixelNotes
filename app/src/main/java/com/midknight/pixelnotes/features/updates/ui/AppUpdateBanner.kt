@@ -15,7 +15,6 @@ import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
+import com.midknight.pixelnotes.ui.components.ExpressiveWavyProgressIndicator
 
 @Composable
 fun AppUpdateBanner(
@@ -127,12 +127,11 @@ fun AppUpdateBanner(
                 }
             }
             if (state.isDownloading) {
-                LinearProgressIndicator(
-                    progress = { state.downloadProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                ExpressiveWavyProgressIndicator(
+                    progress = if (state.totalBytes > 0L) state.downloadProgress.coerceIn(0f, 1f) else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = contentColor,
+                    trackColor = contentColor.copy(alpha = 0.24f)
                 )
             }
         }
