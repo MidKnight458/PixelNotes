@@ -117,6 +117,9 @@ import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.NotesViewMode
+import com.midknight.pixelnotes.features.sync.DriveMediaStatus
+import com.midknight.pixelnotes.features.sync.RealtimeSyncStatus
+import com.midknight.pixelnotes.features.sync.RealtimeSyncUiState
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateBanner
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
@@ -170,6 +173,8 @@ fun NotesScreen(
     showSupporterBadge: Boolean = false,
     viewMode: NotesViewMode = NotesViewMode.GRID,
     onViewModeChange: (NotesViewMode) -> Unit = {},
+    syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
+    onAuthorizeDriveMedia: () -> Unit = {},
     viewModel: NotesViewModel
 ) {
     val context = LocalContext.current
@@ -977,6 +982,7 @@ fun NotesScreen(
             userName = userName,
             userPhotoUri = userPhotoUri,
             isSyncing = viewModel.isSyncing,
+            syncState = syncState,
             onDismiss = { showProfileDialog = false },
             onSignOut = {
                 onSignOutClick()
@@ -986,13 +992,13 @@ fun NotesScreen(
                 onSignInClick()
                 showProfileDialog = false
             },
-            onBackup = {
+            onSyncNow = {
                 onRefreshUpdates()
-                viewModel.backupToCloud(context)
+                viewModel.triggerRealtimeSyncNow()
             },
-            onRestore = {
-                onRefreshUpdates()
-                viewModel.restoreFromCloudManual(context)
+            onAuthorizeDriveMedia = {
+                showProfileDialog = false
+                onAuthorizeDriveMedia()
             },
             onPurge = { viewModel.purgeCloudData(context) },
             onLocalBackup = onLocalBackup,
@@ -1110,21 +1116,21 @@ fun ProfileDialog(
     onDismiss: () -> Unit,
     onSignOut: () -> Unit,
     onSignIn: () -> Unit,
-    onBackup: () -> Unit,
-    onRestore: () -> Unit,
     onPurge: () -> Unit,
     onLocalBackup: () -> Unit,
     onLocalRestore: () -> Unit,
-    showSupporterBadge: Boolean = false
+    showSupporterBadge: Boolean = false,
+    syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
+    onSyncNow: () -> Unit = {},
+    onAuthorizeDriveMedia: () -> Unit = {}
 ) {
-    var localIsRestoring by remember { mutableStateOf(false) }
     var showPurgeConfirm by remember { mutableStateOf(false) }
 
     if (showPurgeConfirm) {
         AlertDialog(
             onDismissRequest = { showPurgeConfirm = false },
             title = { Text("Delete Cloud Data") },
-            text = { Text("Permanently delete all backups from Google Drive? This cannot be undone.") },
+            text = { Text("Permanently delete all synced notes from Firebase and hidden media from Google Drive? This cannot be undone.") },
             confirmButton = {
                 ExpressiveButton(
                     text = "Delete Everything",
@@ -1214,19 +1220,32 @@ fun ProfileDialog(
                                 onClick = onLocalRestore
                             )
                         } else {
+                            val syncText = when (syncState.status) {
+                                RealtimeSyncStatus.SYNCED -> "Firebase synced · Tap to sync now"
+                                RealtimeSyncStatus.SYNCING -> "Syncing with Firebase..."
+                                RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
+                                RealtimeSyncStatus.ERROR -> "Sync error · Tap to retry"
+                                RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                            }
                             ProfileDialogRow(
                                 icon = Icons.Rounded.Backup,
-                                text = if (isSyncing && !localIsRestoring) "Backing up..." else "Backup to Drive",
-                                onClick = onBackup
+                                text = syncText,
+                                onClick = onSyncNow
                             )
-                            ProfileDialogRow(
-                                icon = Icons.Rounded.CloudDownload,
-                                text = if (localIsRestoring) "Restoring..." else "Restore from Drive",
-                                onClick = {
-                                    localIsRestoring = true
-                                    onRestore()
-                                }
-                            )
+                            if (syncState.driveMediaStatus == DriveMediaStatus.NEEDS_CONSENT) {
+                                ProfileDialogRow(
+                                    icon = Icons.Rounded.CloudDownload,
+                                    text = "Authorize hidden Drive media",
+                                    onClick = onAuthorizeDriveMedia
+                                )
+                            } else {
+                                Text(
+                                    text = "Media stored privately in Google Drive",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                )
+                            }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
                                 icon = Icons.Rounded.FileUpload,

@@ -81,6 +81,7 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
+import com.midknight.pixelnotes.features.sync.DriveMediaStatus
 import com.midknight.pixelnotes.features.sync.RealtimeSyncStatus
 import com.midknight.pixelnotes.features.sync.RealtimeSyncUiState
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
@@ -715,14 +716,13 @@ fun CloudBackupSubScreen(
     isSyncing: Boolean,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
-    onBackupToCloud: () -> Unit,
-    onRestoreFromCloud: () -> Unit,
     onPurgeCloudData: () -> Unit,
     onLocalBackup: () -> Unit,
     onLocalRestore: () -> Unit,
     modifier: Modifier = Modifier,
     syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
-    onSyncNow: () -> Unit = {}
+    onSyncNow: () -> Unit = {},
+    onAuthorizeDriveMedia: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -732,7 +732,7 @@ fun CloudBackupSubScreen(
         AlertDialog(
             onDismissRequest = { showPurgeConfirm = false },
             title = { Text("Delete Cloud Data") },
-            text = { Text("Permanently delete all backups from Google Drive? This cannot be undone.") },
+            text = { Text("Permanently delete all synced notes from Firebase and hidden media from Google Drive? This cannot be undone.") },
             confirmButton = {
                 ExpressiveButton(
                     text = "Delete Everything",
@@ -789,7 +789,7 @@ fun CloudBackupSubScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = userEmail ?: "Not signed in to Google Drive",
+                            text = userEmail ?: "Not signed in · Local workspace only",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -797,6 +797,11 @@ fun CloudBackupSubScreen(
                 }
 
                 if (userEmail == null) {
+                    Text(
+                        text = "Notes, folders, and ink sync instantly via Firebase. Heavy media (images, PDFs, audio, fonts) is stored privately in hidden Google Drive app storage.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Button(
                         onClick = { haptic.click(); onSignIn() },
                         modifier = Modifier.fillMaxWidth(),
@@ -846,34 +851,60 @@ fun CloudBackupSubScreen(
                             }
                             TextButton(
                                 onClick = { haptic.click(); onSyncNow() },
-                                enabled = syncState.status != RealtimeSyncStatus.SYNCING
+                                enabled = !isSyncing && syncState.status != RealtimeSyncStatus.SYNCING
                             ) {
                                 Text("Sync now")
                             }
                         }
                     }
 
-                    Row(
+                    val driveLabel = when (syncState.driveMediaStatus) {
+                        DriveMediaStatus.CONNECTED -> "Hidden app storage connected (images, PDFs, audio & fonts)"
+                        DriveMediaStatus.NEEDS_CONSENT -> "Authorization required for hidden media storage"
+                        DriveMediaStatus.ERROR -> "Media storage unavailable"
+                        DriveMediaStatus.UNKNOWN -> "Automatically synced when attaching media"
+                    }
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = { haptic.click(); onBackupToCloud() },
-                            enabled = !isSyncing,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isSyncing) "Syncing..." else "Backup")
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (syncState.driveMediaStatus == DriveMediaStatus.NEEDS_CONSENT) {
+                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         }
-                        OutlinedButton(
-                            onClick = { haptic.click(); onRestoreFromCloud() },
-                            enabled = !isSyncing,
-                            modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Restore")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Hidden media storage (Google Drive)",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (syncState.driveMediaStatus == DriveMediaStatus.NEEDS_CONSENT) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                                Text(
+                                    text = driveLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (syncState.driveMediaStatus == DriveMediaStatus.NEEDS_CONSENT) {
+                                        MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                            if (syncState.driveMediaStatus == DriveMediaStatus.NEEDS_CONSENT) {
+                                TextButton(onClick = { haptic.click(); onAuthorizeDriveMedia() }) {
+                                    Text("Authorize")
+                                }
+                            }
                         }
                     }
 

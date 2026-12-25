@@ -101,7 +101,7 @@ fun SettingsScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.backupToCloud(context)
+            viewModel.onDriveConsentGranted()
         }
     }
 
@@ -169,6 +169,7 @@ fun SettingsScreen(
         updateState = updateState,
         syncState = syncState,
         onSyncNow = { viewModel.triggerRealtimeSyncNow() },
+        onAuthorizeDriveMedia = { viewModel.requestDriveMediaAuthorization() },
         supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         customFonts = customFonts,
         userEmail = viewModel.userEmail,
@@ -187,8 +188,6 @@ fun SettingsScreen(
         onFinishWelcomeGuide = onFinishWelcomeGuide,
         onSignIn = { viewModel.signIn(context) },
         onSignOut = { viewModel.signOut(context) },
-        onBackupToCloud = { viewModel.backupToCloud(context) },
-        onRestoreFromCloud = { viewModel.restoreFromCloudManual(context) },
         onPurgeCloudData = { viewModel.purgeCloudData(context) },
         onLocalBackup = onLocalBackup,
         onLocalRestore = onLocalRestore,
@@ -235,8 +234,6 @@ fun SettingsContent(
     onFinishWelcomeGuide: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
-    onBackupToCloud: () -> Unit,
-    onRestoreFromCloud: () -> Unit,
     onPurgeCloudData: () -> Unit,
     onLocalBackup: () -> Unit,
     onLocalRestore: () -> Unit,
@@ -248,7 +245,8 @@ fun SettingsContent(
     onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier,
     syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
-    onSyncNow: () -> Unit = {}
+    onSyncNow: () -> Unit = {},
+    onAuthorizeDriveMedia: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -336,10 +334,9 @@ fun SettingsContent(
                             isSyncing = isSyncing,
                             syncState = syncState,
                             onSyncNow = onSyncNow,
+                            onAuthorizeDriveMedia = onAuthorizeDriveMedia,
                             onSignIn = onSignIn,
                             onSignOut = onSignOut,
-                            onBackupToCloud = onBackupToCloud,
-                            onRestoreFromCloud = onRestoreFromCloud,
                             onPurgeCloudData = onPurgeCloudData,
                             onLocalBackup = onLocalBackup,
                             onLocalRestore = onLocalRestore
@@ -399,9 +396,9 @@ private fun SettingsHubList(
     onSelectSection: (SettingsSection) -> Unit
 ) {
     val cloudSubtitle = if (userEmail != null) {
-        "Signed in · $userEmail"
+        "Firebase sync · $userEmail"
     } else {
-        "Google Drive sync & local ZIP backups"
+        "Firebase realtime sync & local backups"
     }
     val fontsSubtitle = when (customFontCount) {
         0 -> "Built-in fonts only"

@@ -471,7 +471,7 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.StartActivityForResult()
                 ) { result ->
                     if (result.resultCode == RESULT_OK) {
-                        viewModel.backupToCloud(context)
+                        viewModel.onDriveConsentGranted()
                     }
                 }
 
@@ -567,6 +567,8 @@ class MainActivity : ComponentActivity() {
                                         showSupporterBadge = appearanceState.showSupporterBadge,
                                         viewMode = appearanceState.notesViewMode,
                                         onViewModeChange = { appAppearanceViewModel.setNotesViewMode(it) },
+                                        syncState = syncState,
+                                        onAuthorizeDriveMedia = { viewModel.requestDriveMediaAuthorization() },
                                         viewModel = viewModel
                                     )
                                     1 -> DrawingScreen(
