@@ -154,14 +154,16 @@ fun PageThumbnailPreview(
         }
 
         if (page.drawingData.isNotEmpty()) {
+            val needsSaveLayer = remember(page.drawingData) {
+                page.drawingData.any { it.isEraser || it.isHighlighter }
+            }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val scaleFactor = size.width / A4_VIRTUAL_WIDTH
                 if (scaleFactor <= 0f) return@Canvas
                 withTransform({
                     scale(scaleX = scaleFactor, scaleY = scaleFactor, pivot = Offset.Zero)
                 }) {
-                    drawContext.canvas.nativeCanvas.apply {
-                        val layerCount = saveLayer(null, null)
+                    val drawStrokesBlock: () -> Unit = {
                         page.drawingData.forEach { stroke ->
                             val color = if (stroke.isEraser) {
                                 Color.Transparent
@@ -174,7 +176,7 @@ fun PageThumbnailPreview(
                                 else -> BlendMode.SrcOver
                             }
                             val strokeW = maxOf(stroke.strokeWidth, 2f / scaleFactor * 0.7f)
-                            if (stroke.shapeType != 0 || stroke.isHighlighter) {
+                            if (stroke.isEraser || stroke.shapeType != 0 || stroke.isHighlighter) {
                                 drawPath(
                                     path = stroke.toPath(),
                                     color = color,
@@ -190,7 +192,14 @@ fun PageThumbnailPreview(
                                 )
                             }
                         }
-                        restoreToCount(layerCount)
+                    }
+                    if (needsSaveLayer) {
+                        val native = drawContext.canvas.nativeCanvas
+                        val layerCount = native.saveLayer(null, null)
+                        drawStrokesBlock()
+                        native.restoreToCount(layerCount)
+                    } else {
+                        drawStrokesBlock()
                     }
                 }
             }

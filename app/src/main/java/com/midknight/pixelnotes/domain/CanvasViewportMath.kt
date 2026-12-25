@@ -97,3 +97,55 @@ fun computeInfinitePinchTransform(
     val newPan = centroid + (currentPan - centroid) * factor + panChange
     return newPan to newZoom
 }
+
+fun computePaginatedFocusTransform(
+    anchorX: Float,
+    anchorY: Float,
+    anchorWidth: Float,
+    anchorHeight: Float,
+    viewportSize: Size,
+    virtualWidth: Float = 1080f,
+    virtualHeight: Float = 1527f,
+    minFocusScale: Float = 1.9f,
+    maxFocusScale: Float = 3.2f
+): Pair<Float, Offset> {
+    if (viewportSize.width <= 0f || viewportSize.height <= 0f) return 1f to Offset.Zero
+    val safeW = anchorWidth.coerceAtLeast(120f)
+    val safeH = anchorHeight.coerceAtLeast(120f)
+    val fitW = virtualWidth / (safeW * 2.1f)
+    val fitH = virtualHeight / (safeH * 2.1f)
+    val scale = minOf(fitW, fitH).coerceIn(minFocusScale, maxFocusScale)
+
+    val normX = (anchorX / virtualWidth).coerceIn(0f, 1f) - 0.5f
+    val normY = (anchorY / virtualHeight).coerceIn(0f, 1f) - 0.5f
+    val maxX = (viewportSize.width * (scale - 1f)) / 2f
+    val maxY = (viewportSize.height * (scale - 1f)) / 2f
+    val targetX = (-normX * viewportSize.width * scale).coerceIn(-maxX, maxX)
+    val targetY = (-normY * viewportSize.height * scale).coerceIn(-maxY, maxY)
+    return scale to Offset(targetX, targetY)
+}
+
+fun computeInfiniteFocusTransform(
+    anchorX: Float,
+    anchorY: Float,
+    anchorWidth: Float,
+    anchorHeight: Float,
+    viewportSize: Size,
+    virtualWidth: Float = 1080f
+): Pair<Offset, Float> {
+    if (viewportSize.width <= 0f || viewportSize.height <= 0f) return Offset.Zero to 1f
+    val safeW = anchorWidth.coerceAtLeast(160f)
+    val safeH = anchorHeight.coerceAtLeast(160f)
+    val targetEffectiveScale = minOf(
+        viewportSize.width / (safeW * 2.4f),
+        viewportSize.height / (safeH * 2.4f)
+    )
+    val baseScale = viewportSize.width / virtualWidth
+    val zoom = (targetEffectiveScale / baseScale).coerceIn(0.6f, 6f)
+    val effectiveScale = baseScale * zoom
+    val pan = Offset(
+        viewportSize.width / 2f - anchorX * effectiveScale,
+        viewportSize.height / 2f - anchorY * effectiveScale
+    )
+    return pan to zoom
+}

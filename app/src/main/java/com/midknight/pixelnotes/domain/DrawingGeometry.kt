@@ -43,7 +43,7 @@ fun findIntersectingStrokes(
     if (eraserRadius <= 0f) return emptyList()
     return strokes.filter { stroke ->
         if (stroke.isEraser || stroke.points.isEmpty()) return@filter false
-        val effectiveRadius = eraserRadius + stroke.strokeWidth * 0.35f
+        val effectiveRadius = eraserRadius + stroke.strokeWidth * 0.5f
         val hitRadiusSq = effectiveRadius * effectiveRadius
         if (stroke.points.size == 1) {
             val p = stroke.points.first()
@@ -107,4 +107,21 @@ fun formatAudioDuration(durationMs: Long): String {
     val minutes = clampedSeconds / 60L
     val seconds = clampedSeconds % 60L
     return String.format(Locale.US, "%d:%02d", minutes, seconds)
+}
+
+fun computeInsertedImageSize(
+    pixelWidth: Int,
+    pixelHeight: Int,
+    maxWidth: Float = 720f,
+    maxHeight: Float = 820f
+): Pair<Float, Float> {
+    if (pixelWidth <= 0 || pixelHeight <= 0) return 600f to 600f
+    val ratio = pixelWidth.toFloat() / pixelHeight.toFloat()
+    var targetWidth = maxWidth
+    var targetHeight = targetWidth / ratio
+    if (targetHeight > maxHeight) {
+        targetHeight = maxHeight
+        targetWidth = targetHeight * ratio
+    }
+    return targetWidth to targetHeight
 }

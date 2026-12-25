@@ -251,13 +251,13 @@ class PdfExporter(private val context: Context) {
                 paint.xfermode = null
                 paint.color = strokeData.colorArgb
             }
-            val isShape = strokeData.points.size <= 10 || strokeData.points.size == 37
-            if (isShape || strokeData.isHighlighter) {
+            val isShape = strokeData.shapeType != 0 || strokeData.points.size <= 10 || strokeData.points.size == 37
+            if (strokeData.isEraser || isShape || strokeData.isHighlighter) {
                 paint.strokeWidth = strokeData.strokeWidth
                 val path = android.graphics.Path()
                 if (strokeData.points.isNotEmpty()) {
                     path.moveTo(strokeData.points.first().x, strokeData.points.first().y)
-                    if (isShape) {
+                    if (isShape && !strokeData.isEraser) {
                         for (i in 1 until strokeData.points.size) {
                             path.lineTo(strokeData.points[i].x, strokeData.points[i].y)
                         }

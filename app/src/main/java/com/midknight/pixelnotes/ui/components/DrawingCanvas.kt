@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +42,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import coil.compose.rememberAsyncImagePainter
 import com.midknight.pixelnotes.data.CustomFont
+import com.midknight.pixelnotes.domain.AudioData
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.domain.ImageData
+import com.midknight.pixelnotes.domain.LivePressureStrokeBuilder
 import com.midknight.pixelnotes.domain.PointData
 import com.midknight.pixelnotes.domain.SelectionCorner
 import com.midknight.pixelnotes.domain.StrokeData
@@ -60,6 +63,8 @@ import com.midknight.pixelnotes.domain.smoothStylusPressure
 import com.midknight.pixelnotes.ui.viewmodels.DrawingTool
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 
 fun getSelectionBounds(strokes: List<StrokeData>, texts: List<TextData>, images: List<ImageData>): Rect {
@@ -102,6 +107,11 @@ fun getSelectionBounds(strokes: List<StrokeData>, texts: List<TextData>, images:
     return if (minX == Float.MAX_VALUE) Rect(0f, 0f, 1920f, 1080f) else Rect(minX, minY, maxX, maxY)
 }
 
+private data class CachedTextLayout(
+    val textData: TextData,
+    val layout: android.text.StaticLayout
+)
+
 @Composable
 fun DrawingCanvas(
     pageIndex: Int,
@@ -140,15 +150,27 @@ fun DrawingCanvas(
     isMultiTouchActive: Boolean = false,
     lastMultiTouchEndTimeMs: Long = 0L,
     onStylusActivity: (Boolean) -> Unit = {},
-    onMultiTouchStateChange: (Boolean) -> Unit = {}
+    onMultiTouchStateChange: (Boolean) -> Unit = {},
+    audios: List<AudioData> = emptyList(),
+    focusedAudioHighlightId: String? = null,
+    isPinPlacementMode: Boolean = false,
+    onAudioPinPlace: (Float, Float) -> Unit = { _, _ -> },
+    onAudioPinTap: (AudioData) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
+
     var currentPath by remember { mutableStateOf<Path?>(null) }
     var currentPoints by remember { mutableStateOf(mutableListOf<PointData>()) }
+    val livePressureBuilder = remember { LivePressureStrokeBuilder(currentStrokeWidth) }
+    var activePressureBuilder by remember { mutableStateOf<LivePressureStrokeBuilder?>(null) }
+    var liveEraserPath by remember { mutableStateOf<Path?>(null) }
+    var pendingErasedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapPos by remember { mutableStateOf(Offset.Zero) }
-    var trigger by remember { mutableIntStateOf(0) }
+    var overlayTrigger by remember { mutableIntStateOf(0) }
+    var eraserLayerTrigger by remember { mutableIntStateOf(0) }
     var currentIsEraser by remember { mutableStateOf(false) }
     var currentIsSnappedShape by remember { mutableStateOf(false) }
     var activeStrokeWidth by remember { mutableStateOf(currentStrokeWidth) }
@@ -181,6 +203,10 @@ fun DrawingCanvas(
     val updatedOnStylusActivity by rememberUpdatedState(onStylusActivity)
     val updatedOnMultiTouchStateChange by rememberUpdatedState(onMultiTouchStateChange)
     val updatedImages by rememberUpdatedState(images)
+    val updatedAudios by rememberUpdatedState(audios)
+    val updatedIsPinPlacementMode by rememberUpdatedState(isPinPlacementMode)
+    val updatedOnAudioPinPlace by rememberUpdatedState(onAudioPinPlace)
+    val updatedOnAudioPinTap by rememberUpdatedState(onAudioPinTap)
 
     val virtualWidth = 1080f
 
@@ -225,7 +251,50 @@ fun DrawingCanvas(
     val baseImagePainters = images.map { img -> img to rememberAsyncImagePainter(resolveUri(img.uri)) }
     val selectedImagePainters = selectedImages.map { img -> img to rememberAsyncImagePainter(resolveUri(img.uri)) }
 
-    Canvas(
+    val cachedTextLayouts = remember(texts, customFonts) {
+        texts.map { t ->
+            val fontInfo = customFonts.find { it.name == t.fontName }
+            val tf = TypefaceManager.getTypeface(context, t.fontName, fontInfo?.fileName)
+            val paint = android.text.TextPaint().apply {
+                color = t.colorArgb
+                textSize = t.fontSize
+                typeface = tf
+                isAntiAlias = true
+            }
+            val width = t.maxWidth.toInt().coerceAtLeast(1)
+            val layout = android.text.StaticLayout.Builder
+                .obtain(t.text, 0, t.text.length, paint, width)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+                .build()
+            CachedTextLayout(t, layout)
+        }
+    }
+
+    val cachedSelectedTextLayouts = remember(selectedTexts, customFonts) {
+        selectedTexts.map { t ->
+            val fontInfo = customFonts.find { it.name == t.fontName }
+            val tf = TypefaceManager.getTypeface(context, t.fontName, fontInfo?.fileName)
+            val paint = android.text.TextPaint().apply {
+                color = t.colorArgb
+                textSize = t.fontSize
+                typeface = tf
+                isAntiAlias = true
+                alpha = 128
+            }
+            val width = t.maxWidth.toInt().coerceAtLeast(1)
+            val layout = android.text.StaticLayout.Builder
+                .obtain(t.text, 0, t.text.length, paint, width)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
+                .build()
+            CachedTextLayout(t, layout)
+        }
+    }
+
+    val hasEraserOrHighlighterInCommitted = remember(strokes) {
+        strokes.any { it.isEraser || it.isHighlighter }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { canvasSize = it }
@@ -250,22 +319,40 @@ fun DrawingCanvas(
                             updatedOnStylusActivity(true)
                             if (event.type == PointerEventType.Exit) {
                                 hoverTipVirtualPos = null
+                                overlayTrigger++
                                 continue
                             } else if (!anyStylusEvent.pressed) {
                                 val hv = toVirtual(anyStylusEvent.position)
                                 hoverTipVirtualPos = Offset(hv.x, hv.y)
                                 hoverIsEraser = anyStylusEvent.type == PointerType.Eraser || updatedTool == DrawingTool.ERASER
+                                overlayTrigger++
                                 continue
                             } else {
                                 hoverTipVirtualPos = null
                             }
                         } else if (event.type == PointerEventType.Exit) {
                             hoverTipVirtualPos = null
+                            overlayTrigger++
                             continue
                         }
 
                         val touches = event.changes.filter { it.pressed }
                         if (touches.isEmpty()) continue
+
+                        if (updatedIsPinPlacementMode && touches.size == 1) {
+                            val pinPointer = touches.first()
+                            val v = toVirtual(pinPointer.position)
+                            pinPointer.consume()
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                val ch = ev.changes.find { it.id == pinPointer.id }
+                                if (ch == null || !ch.pressed) break
+                                ch.consume()
+                            }
+                            haptic.heavyClick()
+                            updatedOnAudioPinPlace(v.x, v.y)
+                            continue
+                        }
 
                         val stylusChange = touches.find {
                             it.type == PointerType.Stylus ||
@@ -290,6 +377,31 @@ fun DrawingCanvas(
                             val isStylusOrPointer = stylusChange != null
                             val pass = if (isStylusOrPointer) PointerEventPass.Initial else PointerEventPass.Main
                             val primaryId = activePointer.id
+
+                            val tapV = toVirtual(activePointer.position)
+                            val hitPin = updatedAudios.firstOrNull { audio ->
+                                hypot(tapV.x - audio.x, tapV.y - audio.y) <= 44f
+                            }
+                            if (hitPin != null && !updatedIsPinPlacementMode && updatedTool != DrawingTool.ERASER) {
+                                activePointer.consume()
+                                var moved = false
+                                val downPos = activePointer.position
+                                while (true) {
+                                    val ev = awaitPointerEvent(pass)
+                                    val ch = ev.changes.find { it.id == primaryId }
+                                    if (ch == null || !ch.pressed) break
+                                    if (hypot(ch.position.x - downPos.x, ch.position.y - downPos.y) > 20f) {
+                                        moved = true
+                                    }
+                                    ch.consume()
+                                }
+                                if (!moved) {
+                                    haptic.click()
+                                    updatedOnAudioPinTap(hitPin)
+                                    continue
+                                }
+                            }
+
                             val isBarrelSelect = isStylusOrPointer &&
                                 (event.buttons.isSecondaryPressed || event.buttons.isTertiaryPressed)
                             val isTailEraser = activePointer.type == PointerType.Eraser
@@ -484,7 +596,7 @@ fun DrawingCanvas(
                                     if (dragStarted) {
                                         path.lineTo(cv.x, cv.y)
                                         points.add(PointData(cv.x, cv.y, 1f))
-                                        trigger++
+                                        overlayTrigger++
                                     }
                                     change.consume()
                                 }
@@ -496,6 +608,7 @@ fun DrawingCanvas(
                                 }
                                 currentPath = null
                                 currentPoints = mutableListOf()
+                                overlayTrigger++
                                 continue
                             }
 
@@ -505,9 +618,9 @@ fun DrawingCanvas(
 
                             if (currentIsEraser && updatedEraserType == 1) {
                                 val strokesToRemove = mutableSetOf<StrokeData>()
+                                val erasedIds = mutableSetOf<String>()
                                 var abortedForMultiTouch = false
                                 activeEraserVirtualPos = Offset(sv.x, sv.y)
-                                trigger++
                                 activePointer.consume()
                                 val initialHits = findIntersectingStrokes(
                                     strokes = updatedStrokes,
@@ -515,7 +628,13 @@ fun DrawingCanvas(
                                     pointY = sv.y,
                                     eraserRadius = activeStrokeWidth / 2f
                                 )
-                                strokesToRemove.addAll(initialHits)
+                                if (initialHits.isNotEmpty()) {
+                                    strokesToRemove.addAll(initialHits)
+                                    initialHits.forEach { erasedIds.add(it.id) }
+                                    pendingErasedIds = erasedIds.toSet()
+                                    eraserLayerTrigger++
+                                }
+                                overlayTrigger++
                                 while (true) {
                                     val evLoop = awaitPointerEvent(pass)
                                     val stylusAppeared = !isStylusOrPointer && evLoop.changes.any {
@@ -531,6 +650,7 @@ fun DrawingCanvas(
                                         if (change != null) lastStylusSeenMs = System.currentTimeMillis()
                                     }
                                     if (change == null || !change.pressed) break
+                                    var newlyHit = false
                                     change.historical.forEach { h ->
                                         val hv = toVirtual(h.position)
                                         val hHits = findIntersectingStrokes(
@@ -539,7 +659,12 @@ fun DrawingCanvas(
                                             pointY = hv.y,
                                             eraserRadius = activeStrokeWidth / 2f
                                         )
-                                        strokesToRemove.addAll(hHits)
+                                        hHits.forEach { hit ->
+                                            if (strokesToRemove.add(hit)) {
+                                                erasedIds.add(hit.id)
+                                                newlyHit = true
+                                            }
+                                        }
                                     }
                                     val cv = toVirtual(change.position)
                                     activeEraserVirtualPos = Offset(cv.x, cv.y)
@@ -549,11 +674,23 @@ fun DrawingCanvas(
                                         pointY = cv.y,
                                         eraserRadius = activeStrokeWidth / 2f
                                     )
-                                    strokesToRemove.addAll(hits)
-                                    trigger++
+                                    hits.forEach { hit ->
+                                        if (strokesToRemove.add(hit)) {
+                                            erasedIds.add(hit.id)
+                                            newlyHit = true
+                                        }
+                                    }
+                                    if (newlyHit) {
+                                        pendingErasedIds = erasedIds.toSet()
+                                        eraserLayerTrigger++
+                                    }
+                                    overlayTrigger++
                                     change.consume()
                                 }
                                 activeEraserVirtualPos = null
+                                pendingErasedIds = emptySet()
+                                eraserLayerTrigger++
+                                overlayTrigger++
                                 if (!abortedForMultiTouch && strokesToRemove.isNotEmpty()) {
                                     haptic.tick()
                                     onStrokesRemove(strokesToRemove.toList())
@@ -566,16 +703,29 @@ fun DrawingCanvas(
                                     1f
                                 }
                                 val path = Path().apply { moveTo(sv.x, sv.y) }
-                                val points = mutableListOf(PointData(sv.x, sv.y, smoothedPressure))
+                                val startPoint = PointData(sv.x, sv.y, smoothedPressure)
+                                val points = mutableListOf(startPoint)
                                 var prevX = sv.x
                                 var prevY = sv.y
                                 var anchorX = sv.x
                                 var anchorY = sv.y
                                 var lastSignificantMoveMs = System.currentTimeMillis()
+                                val usePressureLive = !currentIsEraser && effectiveTool == DrawingTool.PEN
+                                val builder = if (usePressureLive) {
+                                    LivePressureStrokeBuilder(activeStrokeWidth).also { it.reset(startPoint) }
+                                } else {
+                                    null
+                                }
                                 currentPath = path
+                                activePressureBuilder = builder
+                                liveEraserPath = if (currentIsEraser) path else null
                                 currentPoints = points
                                 currentIsSnappedShape = false
-                                if (currentIsEraser) activeEraserVirtualPos = Offset(sv.x, sv.y)
+                                if (currentIsEraser) {
+                                    activeEraserVirtualPos = Offset(sv.x, sv.y)
+                                    eraserLayerTrigger++
+                                }
+                                overlayTrigger++
                                 activePointer.consume()
                                 var isHoldingShape = false
                                 var isZooming = false
@@ -587,6 +737,7 @@ fun DrawingCanvas(
                                             haptic.heavyClick()
                                             isHoldingShape = true
                                             currentIsSnappedShape = true
+                                            activePressureBuilder = null
                                             points.clear()
                                             points.addAll(snap)
                                             path.reset()
@@ -594,7 +745,7 @@ fun DrawingCanvas(
                                             for (i in 1 until points.size) {
                                                 path.lineTo(points[i].x, points[i].y)
                                             }
-                                            trigger++
+                                            overlayTrigger++
                                         }
                                     }
                                 }
@@ -629,10 +780,12 @@ fun DrawingCanvas(
                                                 } else {
                                                     1f
                                                 }
-                                                points.add(PointData(hv.x, hv.y, hPressure))
+                                                val pt = PointData(hv.x, hv.y, hPressure)
+                                                points.add(pt)
                                                 val midX = (prevX + hv.x) / 2f
                                                 val midY = (prevY + hv.y) / 2f
                                                 path.quadraticTo(prevX, prevY, midX, midY)
+                                                builder?.append(pt)
                                                 prevX = hv.x
                                                 prevY = hv.y
                                                 if (hypot(hv.x - anchorX, hv.y - anchorY) > 3.5f) {
@@ -650,10 +803,12 @@ fun DrawingCanvas(
                                             } else {
                                                 1f
                                             }
-                                            points.add(PointData(cv.x, cv.y, cPressure))
+                                            val pt = PointData(cv.x, cv.y, cPressure)
+                                            points.add(pt)
                                             val midX = (prevX + cv.x) / 2f
                                             val midY = (prevY + cv.y) / 2f
                                             path.quadraticTo(prevX, prevY, midX, midY)
+                                            builder?.append(pt)
                                             prevX = cv.x
                                             prevY = cv.y
                                             if (hypot(cv.x - anchorX, cv.y - anchorY) > 3.5f) {
@@ -661,8 +816,11 @@ fun DrawingCanvas(
                                                 anchorY = cv.y
                                                 lastSignificantMoveMs = loopNow
                                             }
-                                            if (currentIsEraser) activeEraserVirtualPos = Offset(cv.x, cv.y)
-                                            trigger++
+                                            if (currentIsEraser) {
+                                                activeEraserVirtualPos = Offset(cv.x, cv.y)
+                                                eraserLayerTrigger++
+                                            }
+                                            overlayTrigger++
                                         } else if (loopNow - lastSignificantMoveMs >= 450L) {
                                             trySnapShape()
                                         }
@@ -670,6 +828,9 @@ fun DrawingCanvas(
                                     change.consume()
                                 }
                                 activeEraserVirtualPos = null
+                                liveEraserPath = null
+                                activePressureBuilder = null
+                                livePressureBuilder.clear()
                                 if (!isZooming) {
                                     if (!isHoldingShape) {
                                         if (points.size == 1) {
@@ -693,6 +854,8 @@ fun DrawingCanvas(
                                 currentPath = null
                                 currentPoints = mutableListOf()
                                 currentIsSnappedShape = false
+                                eraserLayerTrigger++
+                                overlayTrigger++
                                 if (isStylusOrPointer) updatedOnStylusActivity(false)
                             }
                         } else if (touches.size > 1 && isInfiniteCanvas) {
@@ -716,7 +879,7 @@ fun DrawingCanvas(
                                             centroid = centroid
                                         )
                                         onCameraChange(newPan, newZoom)
-                                        trigger++
+                                        overlayTrigger++
                                     }
                                     evLoop.changes.forEach { it.consume() }
                                     prevTouchCount = touchCount
@@ -731,49 +894,154 @@ fun DrawingCanvas(
                 }
             }
     ) {
-        trigger
-        val activeZoom = if (isInfiniteCanvas) cameraZoom else 1f
-        val activePan = if (isInfiniteCanvas) cameraPan else Offset.Zero
-        val effectiveScale = (size.width / virtualWidth) * activeZoom
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            eraserLayerTrigger
+            val activeZoom = if (isInfiniteCanvas) cameraZoom else 1f
+            val activePan = if (isInfiniteCanvas) cameraPan else Offset.Zero
+            val effectiveScale = (size.width / virtualWidth) * activeZoom
+            if (effectiveScale <= 0f) return@Canvas
 
-        withTransform({
-            translate(activePan.x, activePan.y)
-            scale(scaleX = effectiveScale, scaleY = effectiveScale, pivot = Offset.Zero)
-        }) {
-            if (isInfiniteCanvas) {
-                val gc = Color.LightGray.copy(alpha = 0.3f)
-                val sp = 50f
-                val th = 2f / (if (cameraZoom != 0f) cameraZoom else 1f)
-                for (i in -400..400) {
-                    drawLine(gc, Offset(i * sp, -20000f), Offset(i * sp, 20000f), th)
-                    drawLine(gc, Offset(-20000f, i * sp), Offset(20000f, i * sp), th)
+            withTransform({
+                translate(activePan.x, activePan.y)
+                scale(scaleX = effectiveScale, scaleY = effectiveScale, pivot = Offset.Zero)
+            }) {
+                if (isInfiniteCanvas) {
+                    val gc = Color.LightGray.copy(alpha = 0.35f)
+                    val baseStep = 50f
+                    val gridStep = when {
+                        cameraZoom < 0.25f -> baseStep * 8f
+                        cameraZoom < 0.5f -> baseStep * 4f
+                        cameraZoom < 0.9f -> baseStep * 2f
+                        else -> baseStep
+                    }
+                    val th = 1.6f / effectiveScale
+                    val visLeft = (-activePan.x) / effectiveScale
+                    val visTop = (-activePan.y) / effectiveScale
+                    val visRight = (size.width - activePan.x) / effectiveScale
+                    val visBottom = (size.height - activePan.y) / effectiveScale
+                    val startX = floor(visLeft / gridStep) * gridStep
+                    val endX = ceil(visRight / gridStep) * gridStep
+                    val startY = floor(visTop / gridStep) * gridStep
+                    val endY = ceil(visBottom / gridStep) * gridStep
+
+                    var x = startX
+                    while (x <= endX) {
+                        drawLine(gc, Offset(x, visTop), Offset(x, visBottom), th)
+                        x += gridStep
+                    }
+                    var y = startY
+                    while (y <= endY) {
+                        drawLine(gc, Offset(visLeft, y), Offset(visRight, y), th)
+                        y += gridStep
+                    }
+                } else {
+                    drawRect(color = Color.LightGray, topLeft = Offset.Zero, size = Size(1080f, 1527f), style = Stroke(width = 2f))
                 }
-            } else {
-                drawRect(color = Color.LightGray, topLeft = Offset.Zero, size = Size(1080f, 1527f), style = Stroke(width = 2f))
-            }
 
-            baseImagePainters.forEach { (img, painter) ->
-                translate(left = img.x, top = img.y) {
-                    with(painter) { draw(size = Size(img.width, img.height)) }
-                }
-            }
-
-            drawContext.canvas.nativeCanvas.apply {
-                val layerCount = saveLayer(null, null)
-                strokes.forEach { s ->
-                    val color = if (s.isEraser) Color.Transparent else Color(s.colorArgb).copy(alpha = if (s.isHighlighter) 0.4f else 1f)
-                    val blend = if (s.isEraser) BlendMode.Clear else if (s.isHighlighter) BlendMode.Multiply else BlendMode.SrcOver
-                    if (s.shapeType != 0 || s.isHighlighter) {
-                        drawPath(
-                            path = s.toPath(),
-                            color = color,
-                            style = Stroke(width = s.strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-                            blendMode = blend
-                        )
-                    } else {
-                        drawPath(path = s.toPressurePath(), color = color, style = Fill, blendMode = blend)
+                baseImagePainters.forEach { (img, painter) ->
+                    translate(left = img.x, top = img.y) {
+                        with(painter) { draw(size = Size(img.width, img.height)) }
                     }
                 }
+
+                val activeEraserStroke = liveEraserPath
+                val needsSaveLayer = hasEraserOrHighlighterInCommitted || activeEraserStroke != null
+
+                val drawCommittedStrokes: () -> Unit = {
+                    val hiddenIds = pendingErasedIds
+                    strokes.forEach { s ->
+                        if (hiddenIds.isNotEmpty() && s.id in hiddenIds) return@forEach
+                        val color = if (s.isEraser) {
+                            Color.Transparent
+                        } else {
+                            Color(s.colorArgb).copy(alpha = if (s.isHighlighter) 0.4f else 1f)
+                        }
+                        val blend = if (s.isEraser) {
+                            BlendMode.Clear
+                        } else if (s.isHighlighter) {
+                            BlendMode.Multiply
+                        } else {
+                            BlendMode.SrcOver
+                        }
+                        if (s.isEraser || s.shapeType != 0 || s.isHighlighter) {
+                            drawPath(
+                                path = s.toPath(),
+                                color = color,
+                                style = Stroke(width = s.strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                blendMode = blend
+                            )
+                        } else {
+                            drawPath(path = s.toPressurePath(), color = color, style = Fill, blendMode = blend)
+                        }
+                    }
+                    if (activeEraserStroke != null) {
+                        drawPath(
+                            path = activeEraserStroke,
+                            color = Color.Transparent,
+                            style = Stroke(width = activeStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                            blendMode = BlendMode.Clear
+                        )
+                    }
+                }
+
+                if (needsSaveLayer) {
+                    val native = drawContext.canvas.nativeCanvas
+                    val layerCount = native.saveLayer(null, null)
+                    drawCommittedStrokes()
+                    native.restoreToCount(layerCount)
+                } else {
+                    drawCommittedStrokes()
+                }
+
+                cachedTextLayouts.forEach { item ->
+                    drawContext.canvas.nativeCanvas.apply {
+                        save()
+                        translate(item.textData.x, item.textData.y)
+                        item.layout.draw(this)
+                        restore()
+                    }
+                }
+
+                if (audios.isNotEmpty()) {
+                    val pinColor = Color(0xFF1A73E8)
+                    val pinBg = Color.White
+                    audios.forEach { audio ->
+                        val isFocused = audio.id == focusedAudioHighlightId
+                        val pinCenter = Offset(audio.x, audio.y)
+                        drawCircle(color = pinBg, radius = if (isFocused) 24f else 19f, center = pinCenter)
+                        drawCircle(
+                            color = pinColor,
+                            radius = if (isFocused) 20f else 15f,
+                            center = pinCenter
+                        )
+                        drawCircle(
+                            color = pinBg,
+                            radius = 5f,
+                            center = Offset(audio.x, audio.y - 2f)
+                        )
+                        drawLine(
+                            color = pinBg,
+                            start = Offset(audio.x, audio.y + 3f),
+                            end = Offset(audio.x, audio.y + 8f),
+                            strokeWidth = 2.6f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+        }
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            overlayTrigger
+            val activeZoom = if (isInfiniteCanvas) cameraZoom else 1f
+            val activePan = if (isInfiniteCanvas) cameraPan else Offset.Zero
+            val effectiveScale = (size.width / virtualWidth) * activeZoom
+            if (effectiveScale <= 0f) return@Canvas
+
+            withTransform({
+                translate(activePan.x, activePan.y)
+                scale(scaleX = effectiveScale, scaleY = effectiveScale, pivot = Offset.Zero)
+            }) {
                 if (updatedIsSelectionActive) {
                     updatedSelectedStrokes.forEach { s ->
                         val color = Color(s.colorArgb).copy(alpha = if (s.isHighlighter) 0.4f else 1f)
@@ -789,166 +1057,130 @@ fun DrawingCanvas(
                             drawPath(path = s.toPressurePath(), color = color, style = Fill, blendMode = blend)
                         }
                     }
+
+                    cachedSelectedTextLayouts.forEach { item ->
+                        drawContext.canvas.nativeCanvas.apply {
+                            save()
+                            translate(item.textData.x, item.textData.y)
+                            item.layout.draw(this)
+                            restore()
+                        }
+                    }
+
+                    selectedImagePainters.forEach { (img, painter) ->
+                        translate(left = img.x, top = img.y) {
+                            with(painter) { draw(size = Size(img.width, img.height), alpha = 0.5f) }
+                        }
+                    }
+
+                    val b = getSelectionBounds(updatedSelectedStrokes, updatedSelectedTexts, updatedSelectedImages)
+                    if (b.width > 0f) {
+                        val pad = 20f
+                        val l = b.left - pad
+                        val t = b.top - pad
+                        val r = b.right + pad
+                        val bot = b.bottom + pad
+                        val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
+                        val ds = 10f / effectiveScale
+                        drawRect(
+                            color = Color(0xFF1A73E8),
+                            topLeft = Offset(l, t),
+                            size = Size(r - l, bot - t),
+                            style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds))),
+                            alpha = 0.8f
+                        )
+                        val hc = Color(0xFF1A73E8)
+                        listOf(Offset(l, t), Offset(r, t), Offset(l, bot), Offset(r, bot)).forEach { c ->
+                            drawCircle(color = hc, radius = 24f / safeZoom, center = c)
+                            drawCircle(color = Color.White, radius = 11f / safeZoom, center = c)
+                        }
+                    }
                 }
-                currentPath?.let { path ->
-                    if (updatedTool != DrawingTool.SELECTION) {
-                        val color = if (currentIsEraser) {
-                            Color.Transparent
-                        } else {
-                            updatedColor.copy(alpha = if (updatedTool == DrawingTool.HIGHLIGHTER) 0.4f else 1f)
-                        }
-                        val blend = if (currentIsEraser) {
-                            BlendMode.Clear
-                        } else if (updatedTool == DrawingTool.HIGHLIGHTER) {
-                            BlendMode.Multiply
-                        } else {
-                            BlendMode.SrcOver
-                        }
-                        if (updatedTool == DrawingTool.HIGHLIGHTER || currentIsSnappedShape) {
+
+                val activeAudio = focusedAudioHighlightId?.let { id -> audios.firstOrNull { it.id == id } }
+                if (activeAudio != null) {
+                    val w = activeAudio.anchorWidth.coerceAtLeast(140f)
+                    val h = activeAudio.anchorHeight.coerceAtLeast(140f)
+                    val ds = 12f / effectiveScale
+                    drawRect(
+                        color = Color(0xFF1A73E8).copy(alpha = 0.12f),
+                        topLeft = Offset(activeAudio.x - w / 2f, activeAudio.y - h / 2f),
+                        size = Size(w, h)
+                    )
+                    drawRect(
+                        color = Color(0xFF1A73E8).copy(alpha = 0.7f),
+                        topLeft = Offset(activeAudio.x - w / 2f, activeAudio.y - h / 2f),
+                        size = Size(w, h),
+                        style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds)))
+                    )
+                }
+
+                val liveBuilder = activePressureBuilder
+                if (liveBuilder != null && liveBuilder.isNotEmpty() && !currentIsEraser && updatedTool == DrawingTool.PEN) {
+                    drawPath(
+                        path = liveBuilder.path,
+                        color = updatedColor,
+                        style = Fill,
+                        blendMode = BlendMode.SrcOver
+                    )
+                } else {
+                    currentPath?.let { path ->
+                        if (updatedTool == DrawingTool.SELECTION) {
+                            val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
+                            val ds = 10f / effectiveScale
+                            if (updatedSelectionMode == 0) {
+                                drawPath(
+                                    path,
+                                    color = Color.Gray,
+                                    style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds)))
+                                )
+                            } else if (currentPoints.isNotEmpty()) {
+                                val f = currentPoints.first()
+                                val l = currentPoints.last()
+                                drawRect(
+                                    color = Color.Gray,
+                                    topLeft = Offset(minOf(f.x, l.x), minOf(f.y, l.y)),
+                                    size = Size(abs(l.x - f.x), abs(l.y - f.y)),
+                                    style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds)))
+                                )
+                            }
+                        } else if (!currentIsEraser && (updatedTool == DrawingTool.HIGHLIGHTER || currentIsSnappedShape)) {
+                            val color = updatedColor.copy(alpha = if (updatedTool == DrawingTool.HIGHLIGHTER) 0.4f else 1f)
+                            val blend = if (updatedTool == DrawingTool.HIGHLIGHTER) BlendMode.Multiply else BlendMode.SrcOver
                             drawPath(
                                 path = path,
                                 color = color,
                                 style = Stroke(width = activeStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 blendMode = blend
                             )
-                        } else if (currentPoints.isNotEmpty()) {
-                            val liveS = StrokeData(
-                                points = currentPoints.toList(),
-                                colorArgb = color.toArgb(),
-                                strokeWidth = activeStrokeWidth,
-                                isEraser = currentIsEraser,
-                                isHighlighter = false,
-                                shapeType = 0
-                            )
-                            drawPath(path = liveS.toPressurePath(), color = color, style = Fill, blendMode = blend)
                         }
                     }
                 }
-                restoreToCount(layerCount)
             }
 
-            texts.forEach { t ->
-                val fontInfo = customFonts.find { it.name == t.fontName }
-                val tf = TypefaceManager.getTypeface(context, t.fontName, fontInfo?.fileName)
-                drawContext.canvas.nativeCanvas.apply {
-                    save()
-                    translate(t.x, t.y)
-                    val textPaint = android.text.TextPaint().apply {
-                        color = t.colorArgb
-                        textSize = t.fontSize
-                        typeface = tf
-                        isAntiAlias = true
-                    }
-                    val width = t.maxWidth.toInt().coerceAtLeast(1)
-                    val layout = android.text.StaticLayout.Builder
-                        .obtain(t.text, 0, t.text.length, textPaint, width)
-                        .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                        .build()
-                    layout.draw(this)
-                    restore()
-                }
+            val ePos = activeEraserVirtualPos?.let {
+                Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
+            }
+            if (ePos != null) {
+                val eRad = maxOf(2f, (activeStrokeWidth / 2f) * effectiveScale)
+                drawCircle(color = Color.Black.copy(alpha = 0.14f), radius = eRad, center = ePos, style = Fill)
+                drawCircle(color = Color.Gray.copy(alpha = 0.8f), radius = eRad, center = ePos, style = Stroke(width = 1.5f))
             }
 
-            if (updatedIsSelectionActive) {
-                updatedSelectedTexts.forEach { t ->
-                    val fontInfo = customFonts.find { it.name == t.fontName }
-                    val tf = TypefaceManager.getTypeface(context, t.fontName, fontInfo?.fileName)
-                    drawContext.canvas.nativeCanvas.apply {
-                        save()
-                        translate(t.x, t.y)
-                        val textPaint = android.text.TextPaint().apply {
-                            color = t.colorArgb
-                            textSize = t.fontSize
-                            typeface = tf
-                            isAntiAlias = true
-                            alpha = 128
-                        }
-                        val width = t.maxWidth.toInt().coerceAtLeast(1)
-                        val layout = android.text.StaticLayout.Builder
-                            .obtain(t.text, 0, t.text.length, textPaint, width)
-                            .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL)
-                            .build()
-                        layout.draw(this)
-                        restore()
-                    }
-                }
-                selectedImagePainters.forEach { (img, painter) ->
-                    translate(left = img.x, top = img.y) {
-                        with(painter) { draw(size = Size(img.width, img.height), alpha = 0.5f) }
-                    }
-                }
-                val b = getSelectionBounds(updatedSelectedStrokes, updatedSelectedTexts, updatedSelectedImages)
-                if (b.width > 0f) {
-                    val pad = 20f
-                    val l = b.left - pad
-                    val t = b.top - pad
-                    val r = b.right + pad
-                    val bot = b.bottom + pad
-                    val safeScale = if (effectiveScale != 0f) effectiveScale else 1f
-                    val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
-                    val ds = 10f / safeScale
-                    drawRect(
-                        color = Color(0xFF2196F3),
-                        topLeft = Offset(l, t),
-                        size = Size(r - l, bot - t),
-                        style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds))),
-                        alpha = 0.7f
-                    )
-                    val hc = Color(0xFF2196F3)
-                    listOf(Offset(l, t), Offset(r, t), Offset(l, bot), Offset(r, bot)).forEach { c ->
-                        drawCircle(color = hc, radius = 25f / safeZoom, center = c)
-                        drawCircle(color = Color.White, radius = 12f / safeZoom, center = c)
-                    }
-                }
+            val hPos = hoverTipVirtualPos?.let {
+                Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
             }
-
-            currentPath?.let { path ->
-                if (updatedTool == DrawingTool.SELECTION) {
-                    val safeScale = if (effectiveScale != 0f) effectiveScale else 1f
-                    val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
-                    val ds = 10f / safeScale
-                    if (updatedSelectionMode == 0) {
-                        drawPath(
-                            path,
-                            color = Color.Gray,
-                            style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds)))
-                        )
-                    } else if (currentPoints.isNotEmpty()) {
-                        val f = currentPoints.first()
-                        val l = currentPoints.last()
-                        drawRect(
-                            color = Color.Gray,
-                            topLeft = Offset(minOf(f.x, l.x), minOf(f.y, l.y)),
-                            size = Size(abs(l.x - f.x), abs(l.y - f.y)),
-                            style = Stroke(width = 3f / safeZoom, pathEffect = PathEffect.dashPathEffect(floatArrayOf(ds, ds)))
-                        )
-                    }
-                }
+            if (hPos != null && currentPath == null && activeEraserVirtualPos == null) {
+                val hoverWidth = if (hoverIsEraser) updatedEraserWidth else updatedStrokeWidth
+                val hRad = maxOf(2f, (hoverWidth / 2f) * effectiveScale)
+                val hoverColor = if (hoverIsEraser) Color.Gray else updatedColor
+                drawCircle(
+                    color = hoverColor.copy(alpha = 0.65f),
+                    radius = hRad,
+                    center = hPos,
+                    style = Stroke(width = 1.5f)
+                )
             }
-        }
-
-        val ePos = activeEraserVirtualPos?.let {
-            Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
-        }
-        if (ePos != null) {
-            val eRad = (activeStrokeWidth / 2f) * effectiveScale
-            drawCircle(color = Color.Black.copy(alpha = 0.14f), radius = eRad, center = ePos, style = Fill)
-            drawCircle(color = Color.Gray.copy(alpha = 0.7f), radius = eRad, center = ePos, style = Stroke(width = 1.5f))
-        }
-
-        val hPos = hoverTipVirtualPos?.let {
-            Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
-        }
-        if (hPos != null && currentPath == null && activeEraserVirtualPos == null) {
-            val hoverWidth = if (hoverIsEraser) updatedEraserWidth else updatedStrokeWidth
-            val hRad = maxOf(4f, (hoverWidth / 2f) * effectiveScale)
-            val hoverColor = if (hoverIsEraser) Color.Gray else updatedColor
-            drawCircle(
-                color = hoverColor.copy(alpha = 0.55f),
-                radius = hRad,
-                center = hPos,
-                style = Stroke(width = 1.5f)
-            )
         }
     }
 }
