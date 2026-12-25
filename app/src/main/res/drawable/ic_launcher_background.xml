@@ -14,8 +14,20 @@
                 android:endY="108"
                 android:type="linear">
                 <item android:offset="0.0" android:color="#FFFFFF" />
-                <item android:offset="0.55" android:color="#F2F7FF" />
-                <item android:offset="1.0" android:color="#E1ECFF" />
+                <item android:offset="0.52" android:color="#F1F6FF" />
+                <item android:offset="1.0" android:color="#DCE8FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M14,14h80v80h-80z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="42"
+                android:type="radial">
+                <item android:offset="0.0" android:color="#332B7FFF" />
+                <item android:offset="1.0" android:color="#002B7FFF" />
             </gradient>
         </aapt:attr>
     </path>
