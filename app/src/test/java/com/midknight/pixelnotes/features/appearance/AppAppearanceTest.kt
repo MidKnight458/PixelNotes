@@ -42,6 +42,7 @@ class AppAppearanceTest {
         assertEquals(AppColorPalette.COBALT_BLUE, state.colorPalette)
         assertFalse(state.showSupporterBadge)
         assertFalse(state.hasCompletedOnboarding)
+        assertEquals(NotesViewMode.GRID, state.notesViewMode)
     }
 
     @Test
@@ -54,6 +55,7 @@ class AppAppearanceTest {
         first.selectColorPalette(AppColorPalette.VIOLET)
         first.setShowSupporterBadge(true)
         first.markOnboardingCompleted()
+        first.setNotesViewMode(NotesViewMode.COMPACT_LIST)
 
         val reloaded = AppAppearanceViewModel(store).state.value
         assertEquals(ThemeMode.DARK, reloaded.themeMode)
@@ -62,6 +64,7 @@ class AppAppearanceTest {
         assertEquals(AppColorPalette.VIOLET, reloaded.colorPalette)
         assertTrue(reloaded.showSupporterBadge)
         assertTrue(reloaded.hasCompletedOnboarding)
+        assertEquals(NotesViewMode.COMPACT_LIST, reloaded.notesViewMode)
     }
 
     @Test
@@ -154,7 +157,8 @@ class AppAppearanceTest {
             pitchBlackAmoled = true,
             colorPalette = AppColorPalette.CRIMSON_ROSE,
             showSupporterBadge = true,
-            hasCompletedOnboarding = true
+            hasCompletedOnboarding = true,
+            notesViewMode = NotesViewMode.LIST
         )
         appearanceStore.write(saved)
 
