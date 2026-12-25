@@ -27,23 +27,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.ContentPasteGo
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Grain
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.VerticalAlignBottom
-import androidx.compose.material.icons.filled.VerticalAlignTop
-import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ContentPasteGo
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
+import androidx.compose.material.icons.rounded.VerticalAlignTop
+import androidx.compose.material.icons.rounded.ViewHeadline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -146,7 +146,7 @@ fun PagesSidebar(
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         PageActionDialogRow(
-                            icon = Icons.Filled.Add,
+                            icon = Icons.Rounded.Add,
                             label = "Add page before",
                             onClick = {
                                 optionsMenuPageIndex = null
@@ -154,7 +154,7 @@ fun PagesSidebar(
                             }
                         )
                         PageActionDialogRow(
-                            icon = Icons.Filled.Add,
+                            icon = Icons.Rounded.Add,
                             label = "Add page after",
                             onClick = {
                                 optionsMenuPageIndex = null
@@ -162,7 +162,7 @@ fun PagesSidebar(
                             }
                         )
                         PageActionDialogRow(
-                            icon = Icons.Filled.ContentCopy,
+                            icon = Icons.Rounded.ContentCopy,
                             label = "Copy page",
                             onClick = {
                                 optionsMenuPageIndex = null
@@ -170,7 +170,7 @@ fun PagesSidebar(
                             }
                         )
                         PageActionDialogRow(
-                            icon = Icons.Filled.ContentPaste,
+                            icon = Icons.Rounded.ContentPaste,
                             label = "Paste page after",
                             enabled = hasCopiedPage,
                             onClick = {
@@ -179,7 +179,7 @@ fun PagesSidebar(
                             }
                         )
                         PageActionDialogRow(
-                            icon = Icons.Filled.ContentPasteGo,
+                            icon = Icons.Rounded.ContentPasteGo,
                             label = "Duplicate page",
                             onClick = {
                                 optionsMenuPageIndex = null
@@ -191,7 +191,7 @@ fun PagesSidebar(
                         }
                         if (dialogIndex > 0) {
                             PageActionDialogRow(
-                                icon = Icons.Filled.ArrowUpward,
+                                icon = Icons.Rounded.ArrowUpward,
                                 label = "Move up",
                                 onClick = {
                                     optionsMenuPageIndex = null
@@ -199,7 +199,7 @@ fun PagesSidebar(
                                 }
                             )
                             PageActionDialogRow(
-                                icon = Icons.Filled.VerticalAlignTop,
+                                icon = Icons.Rounded.VerticalAlignTop,
                                 label = "Move to top",
                                 onClick = {
                                     optionsMenuPageIndex = null
@@ -209,7 +209,7 @@ fun PagesSidebar(
                         }
                         if (dialogIndex < pages.lastIndex) {
                             PageActionDialogRow(
-                                icon = Icons.Filled.ArrowDownward,
+                                icon = Icons.Rounded.ArrowDownward,
                                 label = "Move down",
                                 onClick = {
                                     optionsMenuPageIndex = null
@@ -217,7 +217,7 @@ fun PagesSidebar(
                                 }
                             )
                             PageActionDialogRow(
-                                icon = Icons.Filled.VerticalAlignBottom,
+                                icon = Icons.Rounded.VerticalAlignBottom,
                                 label = "Move to bottom",
                                 onClick = {
                                     optionsMenuPageIndex = null
@@ -234,10 +234,10 @@ fun PagesSidebar(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf(
-                                0 to Icons.Filled.CheckBoxOutlineBlank,
-                                1 to Icons.Filled.ViewHeadline,
-                                2 to Icons.Filled.GridOn,
-                                3 to Icons.Filled.Grain
+                                0 to Icons.Rounded.CheckBoxOutlineBlank,
+                                1 to Icons.Rounded.ViewHeadline,
+                                2 to Icons.Rounded.GridOn,
+                                3 to Icons.Rounded.Grain
                             ).forEach { (styleId, icon) ->
                                 val label = when (styleId) {
                                     1 -> "Lined"
@@ -247,6 +247,7 @@ fun PagesSidebar(
                                 }
                                 IconButton(
                                     onClick = {
+                                        haptic.tick()
                                         optionsMenuPageIndex = null
                                         onUpdatePagePaperStyle(dialogIndex, styleId)
                                     },
@@ -276,17 +277,19 @@ fun PagesSidebar(
                         }
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         PageActionDialogRow(
-                            icon = Icons.Filled.CleaningServices,
+                            icon = Icons.Rounded.CleaningServices,
                             label = "Clear page",
+                            isDestructive = true,
                             onClick = {
                                 optionsMenuPageIndex = null
                                 onClearPage(dialogIndex)
                             }
                         )
                         PageActionDialogRow(
-                            icon = Icons.Filled.Delete,
+                            icon = Icons.Rounded.Delete,
                             label = "Delete page",
                             enabled = pages.size > 1,
+                            isDestructive = true,
                             tint = if (pages.size > 1) {
                                 MaterialTheme.colorScheme.error
                             } else {
@@ -302,7 +305,7 @@ fun PagesSidebar(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(onClick = { optionsMenuPageIndex = null }) {
+                        TextButton(onClick = { haptic.click(); optionsMenuPageIndex = null }) {
                             Text("Close")
                         }
                     }
@@ -353,7 +356,7 @@ fun PagesSidebar(
                             modifier = Modifier.size(34.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ContentPaste,
+                                imageVector = Icons.Rounded.ContentPaste,
                                 contentDescription = "Paste page",
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.primary
@@ -368,7 +371,7 @@ fun PagesSidebar(
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            imageVector = Icons.Rounded.Add,
                             contentDescription = "Add page",
                             modifier = Modifier.size(20.dp)
                         )
@@ -381,7 +384,7 @@ fun PagesSidebar(
                         modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = "Collapse pages sidebar",
                             modifier = Modifier.size(22.dp)
                         )
@@ -507,7 +510,7 @@ fun PagesSidebar(
                                             color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Mic,
+                                                imageVector = Icons.Rounded.Mic,
                                                 contentDescription = "Has audio",
                                                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                                 modifier = Modifier
@@ -521,7 +524,10 @@ fun PagesSidebar(
                         }
 
                         IconButton(
-                            onClick = { optionsMenuPageIndex = index },
+                            onClick = {
+                                haptic.click()
+                                optionsMenuPageIndex = index
+                            },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
@@ -530,7 +536,7 @@ fun PagesSidebar(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.MoreVert,
+                                imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "Page ${index + 1} options",
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurface
@@ -552,7 +558,7 @@ fun PagesSidebar(
                         modifier = Modifier.fillMaxWidth(),
                         shape = CircleShape
                     ) {
-                        Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Paste Page")
                     }
@@ -565,7 +571,7 @@ fun PagesSidebar(
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Add Page")
                 }
@@ -579,15 +585,21 @@ private fun PageActionDialogRow(
     icon: ImageVector,
     label: String,
     enabled: Boolean = true,
+    isDestructive: Boolean = false,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     val contentColor = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                if (isDestructive) haptic.heavyClick() else haptic.click()
+                onClick()
+            }
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

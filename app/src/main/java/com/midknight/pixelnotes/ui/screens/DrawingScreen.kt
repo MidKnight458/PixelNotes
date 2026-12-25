@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -52,43 +53,44 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BorderColor
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.ContentPasteGo
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.FilterCenterFocus
-import androidx.compose.material.icons.filled.FormatColorFill
-import androidx.compose.material.icons.filled.Grain
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.HighlightAlt
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.InsertPageBreak
-import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LayersClear
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PanTool
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Title
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewHeadline
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoFixNormal
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.ContentPasteGo
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FormatColorFill
+import androidx.compose.material.icons.rounded.Grain
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.HighlightAlt
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertPageBreak
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PanTool
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewHeadline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -285,6 +287,8 @@ fun DrawingTopBar(
     modifier: Modifier = Modifier
 ) {
     val isCompactPhone = screenWidthDp < 600
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     var showInsertMenu by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
     var showPaperMenu by remember { mutableStateOf(false) }
@@ -313,7 +317,7 @@ fun DrawingTopBar(
                         listOf("Blank", "Lined", "Grid", "Dots").forEachIndexed { styleIdx, label ->
                             SegmentedButton(
                                 selected = activePaperStyle == styleIdx,
-                                onClick = { onSelectPaperStyle(styleIdx) },
+                                onClick = { haptic.tick(); onSelectPaperStyle(styleIdx) },
                                 shape = SegmentedButtonDefaults.itemShape(index = styleIdx, count = 4),
                                 icon = {}
                             ) {
@@ -338,6 +342,7 @@ fun DrawingTopBar(
                                     .background(if (colorArgb == -1) Color.White else Color(colorArgb))
                                     .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
                                     .clickable {
+                                        haptic.click()
                                         onSelectCanvasColor(colorArgb)
                                         showCanvasStyleDialog = false
                                     }
@@ -346,18 +351,19 @@ fun DrawingTopBar(
                     }
                     TextButton(
                         onClick = {
+                            haptic.click()
                             showCanvasStyleDialog = false
                             onPickBackgroundImage()
                         }
                     ) {
-                        Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Set page background image")
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showCanvasStyleDialog = false }) { Text("Done") }
+                TextButton(onClick = { haptic.click(); showCanvasStyleDialog = false }) { Text("Done") }
             }
         )
     }
@@ -367,8 +373,9 @@ fun DrawingTopBar(
             if (!isInfiniteCanvas) {
                 DropdownMenuItem(
                     text = { Text("Add Page") },
-                    trailingIcon = { Icon(Icons.Filled.InsertPageBreak, contentDescription = null) },
+                    trailingIcon = { Icon(Icons.Rounded.InsertPageBreak, contentDescription = null) },
                     onClick = {
+                        haptic.click()
                         showInsertMenu = false
                         onAddPage()
                     }
@@ -376,32 +383,36 @@ fun DrawingTopBar(
             }
             DropdownMenuItem(
                 text = { Text("Import Image") },
-                trailingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showInsertMenu = false
                     onImportImage()
                 }
             )
             DropdownMenuItem(
                 text = { Text("Take Photo") },
-                trailingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showInsertMenu = false
                     onTakePhoto()
                 }
             )
             DropdownMenuItem(
                 text = { Text("Record Audio") },
-                trailingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showInsertMenu = false
                     onRecordAudio()
                 }
             )
             DropdownMenuItem(
                 text = { Text("Rename Note") },
-                trailingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showInsertMenu = false
                     onOpenRenameDialog()
                 }
@@ -413,16 +424,18 @@ fun DrawingTopBar(
         DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
             DropdownMenuItem(
                 text = { Text("Save as PDF") },
-                trailingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showExportMenu = false
                     onSavePdf()
                 }
             )
             DropdownMenuItem(
                 text = { Text("Share as PDF") },
-                trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showExportMenu = false
                     onSharePdf()
                 }
@@ -430,16 +443,18 @@ fun DrawingTopBar(
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("Save as .pxnote") },
-                trailingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showExportMenu = false
                     onSavePxNote()
                 }
             )
             DropdownMenuItem(
                 text = { Text("Share as .pxnote") },
-                trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showExportMenu = false
                     onSharePxNote()
                 }
@@ -462,7 +477,7 @@ fun DrawingTopBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 ExpressiveIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
                     tooltip = "Back",
                     onClick = onBack,
@@ -470,7 +485,7 @@ fun DrawingTopBar(
                 )
                 CapsuleDivider()
                 ExpressiveIconButton(
-                    icon = Icons.AutoMirrored.Filled.Undo,
+                    icon = Icons.AutoMirrored.Rounded.Undo,
                     contentDescription = "Undo",
                     tooltip = "Undo",
                     onClick = onUndo,
@@ -478,7 +493,7 @@ fun DrawingTopBar(
                     size = 40.dp
                 )
                 ExpressiveIconButton(
-                    icon = Icons.AutoMirrored.Filled.Redo,
+                    icon = Icons.AutoMirrored.Rounded.Redo,
                     contentDescription = "Redo",
                     tooltip = "Redo",
                     onClick = onRedo,
@@ -487,7 +502,7 @@ fun DrawingTopBar(
                 )
                 CapsuleDivider()
                 ExpressiveIconButton(
-                    icon = if (fingerDrawingEnabled) Icons.Filled.TouchApp else Icons.Filled.PanTool,
+                    icon = if (fingerDrawingEnabled) Icons.Rounded.TouchApp else Icons.Rounded.PanTool,
                     contentDescription = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
                     tooltip = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
                     onClick = onToggleFingerDrawing,
@@ -496,7 +511,7 @@ fun DrawingTopBar(
                 )
                 if (!isInfiniteCanvas) {
                     ExpressiveIconButton(
-                        icon = Icons.Filled.Layers,
+                        icon = Icons.Rounded.Layers,
                         contentDescription = "Pages",
                         tooltip = "Pages",
                         onClick = onTogglePagesPanel,
@@ -505,7 +520,7 @@ fun DrawingTopBar(
                     )
                 } else {
                     ExpressiveIconButton(
-                        icon = Icons.Filled.FilterCenterFocus,
+                        icon = Icons.Rounded.FilterCenterFocus,
                         contentDescription = "Reset view",
                         tooltip = "Reset view",
                         onClick = onResetView,
@@ -514,7 +529,7 @@ fun DrawingTopBar(
                 }
                 Box {
                     ExpressiveIconButton(
-                        icon = Icons.Filled.Add,
+                        icon = Icons.Rounded.Add,
                         contentDescription = "Insert",
                         tooltip = "Insert",
                         onClick = { showInsertMenu = true },
@@ -524,7 +539,7 @@ fun DrawingTopBar(
                 }
                 Box {
                     ExpressiveIconButton(
-                        icon = Icons.Filled.MoreVert,
+                        icon = Icons.Rounded.MoreVert,
                         contentDescription = "More options",
                         tooltip = "More options",
                         onClick = { showMoreMenu = true },
@@ -533,16 +548,18 @@ fun DrawingTopBar(
                     DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
                         DropdownMenuItem(
                             text = { Text("Rename: $title", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onOpenRenameDialog()
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Page style & background") },
-                            leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 showCanvasStyleDialog = true
                             }
@@ -551,11 +568,12 @@ fun DrawingTopBar(
                             text = { Text(if (showBottomBar) "Hide toolbar" else "Show toolbar") },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = if (showBottomBar) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    imageVector = if (showBottomBar) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     contentDescription = null
                                 )
                             },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onToggleBottomBar()
                             }
@@ -563,32 +581,36 @@ fun DrawingTopBar(
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text("Save as PDF") },
-                            leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onSavePdf()
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Share as PDF") },
-                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onSharePdf()
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Save as .pxnote") },
-                            leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onSavePxNote()
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Share as .pxnote") },
-                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 showMoreMenu = false
                                 onSharePxNote()
                             }
@@ -615,14 +637,14 @@ fun DrawingTopBar(
                     border = capsuleBorder
                 ) {
                     ExpressiveIconButton(
-                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tooltip = "Back",
                         onClick = onBack
                     )
                 }
                 Surface(
-                    onClick = onOpenRenameDialog,
+                    onClick = { haptic.click(); onOpenRenameDialog() },
                     shape = CircleShape,
                     color = capsuleColor,
                     tonalElevation = 4.dp,
@@ -655,14 +677,14 @@ fun DrawingTopBar(
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     ExpressiveIconButton(
-                        icon = Icons.AutoMirrored.Filled.Undo,
+                        icon = Icons.AutoMirrored.Rounded.Undo,
                         contentDescription = "Undo",
                         tooltip = "Undo",
                         onClick = onUndo,
                         enabled = canUndo
                     )
                     ExpressiveIconButton(
-                        icon = Icons.AutoMirrored.Filled.Redo,
+                        icon = Icons.AutoMirrored.Rounded.Redo,
                         contentDescription = "Redo",
                         tooltip = "Redo",
                         onClick = onRedo,
@@ -671,7 +693,7 @@ fun DrawingTopBar(
                     CapsuleDivider()
                     Box {
                         ExpressiveIconButton(
-                            icon = Icons.Filled.Add,
+                            icon = Icons.Rounded.Add,
                             contentDescription = "Insert",
                             tooltip = "Insert",
                             onClick = { showInsertMenu = true }
@@ -680,7 +702,7 @@ fun DrawingTopBar(
                     }
                     Box {
                         ExpressiveIconButton(
-                            icon = Icons.Filled.IosShare,
+                            icon = Icons.Rounded.IosShare,
                             contentDescription = "Export and share",
                             tooltip = "Export",
                             onClick = { showExportMenu = true }
@@ -690,7 +712,7 @@ fun DrawingTopBar(
                     CapsuleDivider()
                     if (!isInfiniteCanvas) {
                         ExpressiveIconButton(
-                            icon = Icons.Filled.Layers,
+                            icon = Icons.Rounded.Layers,
                             contentDescription = "Pages",
                             tooltip = "Pages",
                             onClick = onTogglePagesPanel,
@@ -698,14 +720,14 @@ fun DrawingTopBar(
                         )
                     }
                     ExpressiveIconButton(
-                        icon = if (showBottomBar) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                        icon = if (showBottomBar) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                         contentDescription = if (showBottomBar) "Hide toolbar" else "Show toolbar",
                         tooltip = if (showBottomBar) "Hide toolbar" else "Show toolbar",
                         onClick = onToggleBottomBar,
                         selected = !showBottomBar
                     )
                     ExpressiveIconButton(
-                        icon = if (fingerDrawingEnabled) Icons.Filled.TouchApp else Icons.Filled.PanTool,
+                        icon = if (fingerDrawingEnabled) Icons.Rounded.TouchApp else Icons.Rounded.PanTool,
                         contentDescription = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
                         tooltip = if (fingerDrawingEnabled) "Finger Drawing: On" else "Stylus Only",
                         onClick = onToggleFingerDrawing,
@@ -713,10 +735,10 @@ fun DrawingTopBar(
                     )
                     Box {
                         val paperIcon = when (activePaperStyle) {
-                            1 -> Icons.Filled.ViewHeadline
-                            2 -> Icons.Filled.GridOn
-                            3 -> Icons.Filled.Grain
-                            else -> Icons.Filled.CheckBoxOutlineBlank
+                            1 -> Icons.Rounded.ViewHeadline
+                            2 -> Icons.Rounded.GridOn
+                            3 -> Icons.Rounded.Grain
+                            else -> Icons.Rounded.CheckBoxOutlineBlank
                         }
                         ExpressiveIconButton(
                             icon = paperIcon,
@@ -727,29 +749,29 @@ fun DrawingTopBar(
                         DropdownMenu(expanded = showPaperMenu, onDismissRequest = { showPaperMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("Blank") },
-                                trailingIcon = { Icon(Icons.Filled.CheckBoxOutlineBlank, contentDescription = null) },
-                                onClick = { onSelectPaperStyle(0); showPaperMenu = false }
+                                trailingIcon = { Icon(Icons.Rounded.CheckBoxOutlineBlank, contentDescription = null) },
+                                onClick = { haptic.click(); onSelectPaperStyle(0); showPaperMenu = false }
                             )
                             DropdownMenuItem(
                                 text = { Text("Lined") },
-                                trailingIcon = { Icon(Icons.Filled.ViewHeadline, contentDescription = null) },
-                                onClick = { onSelectPaperStyle(1); showPaperMenu = false }
+                                trailingIcon = { Icon(Icons.Rounded.ViewHeadline, contentDescription = null) },
+                                onClick = { haptic.click(); onSelectPaperStyle(1); showPaperMenu = false }
                             )
                             DropdownMenuItem(
                                 text = { Text("Grid") },
-                                trailingIcon = { Icon(Icons.Filled.GridOn, contentDescription = null) },
-                                onClick = { onSelectPaperStyle(2); showPaperMenu = false }
+                                trailingIcon = { Icon(Icons.Rounded.GridOn, contentDescription = null) },
+                                onClick = { haptic.click(); onSelectPaperStyle(2); showPaperMenu = false }
                             )
                             DropdownMenuItem(
                                 text = { Text("Dotted") },
-                                trailingIcon = { Icon(Icons.Filled.Grain, contentDescription = null) },
-                                onClick = { onSelectPaperStyle(3); showPaperMenu = false }
+                                trailingIcon = { Icon(Icons.Rounded.Grain, contentDescription = null) },
+                                onClick = { haptic.click(); onSelectPaperStyle(3); showPaperMenu = false }
                             )
                         }
                     }
                     Box {
                         ExpressiveIconButton(
-                            icon = Icons.Filled.FormatColorFill,
+                            icon = Icons.Rounded.FormatColorFill,
                             contentDescription = "Canvas color",
                             tooltip = "Canvas color",
                             onClick = { showCanvasColorMenu = true }
@@ -768,6 +790,7 @@ fun DrawingTopBar(
                                         )
                                     },
                                     onClick = {
+                                        haptic.click()
                                         onSelectCanvasColor(colorArgb)
                                         showCanvasColorMenu = false
                                     }
@@ -776,8 +799,9 @@ fun DrawingTopBar(
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             DropdownMenuItem(
                                 text = { Text("Set Page Background") },
-                                trailingIcon = { Icon(Icons.Filled.Wallpaper, contentDescription = null) },
+                                trailingIcon = { Icon(Icons.Rounded.Wallpaper, contentDescription = null) },
                                 onClick = {
+                                    haptic.click()
                                     showCanvasColorMenu = false
                                     onPickBackgroundImage()
                                 }
@@ -1230,36 +1254,19 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             }
                         }
                     }
-
-                    if (isCompactPhone) {
-                        AnimatedVisibility(
-                            visible = showPagesPanel,
-                            enter = fadeIn(),
-                            exit = fadeOut(),
-                            modifier = Modifier.zIndex(9f)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
-                                    .clickable { showPagesPanel = false }
-                            )
-                        }
-                        AnimatedVisibility(
-                            visible = showPagesPanel,
-                            enter = slideInHorizontally(initialOffsetX = { -it }),
-                            exit = slideOutHorizontally(targetOffsetX = { -it }),
-                            modifier = Modifier.zIndex(10f)
-                        ) {
-                            sidebarContent()
-                        }
-                    }
                 }
             }
+
+            val tabletSidebarOffset by animateDpAsState(
+                targetValue = if (!isCompactPhone && !viewModel.isCurrentNoteInfinite && showPagesPanel) 248.dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+                label = "tabletSidebarOffset"
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(start = tabletSidebarOffset)
                     .statusBarsPadding()
                     .padding(top = 12.dp, start = 12.dp, end = 12.dp)
                     .align(Alignment.TopCenter)
@@ -1357,10 +1364,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                         recordingDurationMs = viewModel.recordingDuration,
                         recordingAmplitude = viewModel.recordingAmplitude,
                         onCancel = { viewModel.cancelRecording() },
-                        onStopAndSave = {
-                            haptic.heavyClick()
-                            viewModel.stopRecording()
-                        }
+                        onStopAndSave = { viewModel.stopRecording() }
                     )
                 }
 
@@ -1371,16 +1375,18 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     if (!viewModel.isSelectionEmpty) {
                         DropdownMenuItem(
                             text = { Text("Copy") },
-                            leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 viewModel.copySelection()
                                 showContextMenu = false
                             }
                         )
                         DropdownMenuItem(
                             text = { Text("Duplicate") },
-                            leadingIcon = { Icon(Icons.Filled.ContentPasteGo, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentPasteGo, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 viewModel.duplicateSelection()
                                 showContextMenu = false
                             }
@@ -1388,9 +1394,10 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                         DropdownMenuItem(
                             text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = {
-                                Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             },
                             onClick = {
+                                haptic.heavyClick()
                                 viewModel.deleteSelection()
                                 showContextMenu = false
                             }
@@ -1399,8 +1406,9 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     if (!viewModel.isClipboardEmpty) {
                         DropdownMenuItem(
                             text = { Text("Paste") },
-                            leadingIcon = { Icon(Icons.Filled.ContentPaste, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null) },
                             onClick = {
+                                haptic.click()
                                 viewModel.pasteSelection(viewModel.activePageIndex)
                                 showContextMenu = false
                             }
@@ -1409,9 +1417,64 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
             }
 
+            if (isCompactPhone && !viewModel.isCurrentNoteInfinite) {
+                AnimatedVisibility(
+                    visible = showPagesPanel,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.zIndex(19f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                            .clickable {
+                                haptic.click()
+                                showPagesPanel = false
+                            }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showPagesPanel,
+                    enter = slideInHorizontally(initialOffsetX = { -it }),
+                    exit = slideOutHorizontally(targetOffsetX = { -it }),
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .zIndex(20f)
+                ) {
+                    PagesSidebar(
+                        pages = viewModel.currentPages,
+                        activePageIndex = viewModel.activePageIndex,
+                        hasCopiedPage = viewModel.hasCopiedPage,
+                        onSelectPage = { index ->
+                            viewModel.activePageIndex = index
+                            coroutineScope.launch { listState.animateScrollToItem(index) }
+                        },
+                        onAddPage = { viewModel.addNewPage() },
+                        onInsertPageBefore = { index -> viewModel.insertPageAt(index) },
+                        onInsertPageAfter = { index -> viewModel.insertPageAt(index + 1) },
+                        onCopyPage = { index ->
+                            viewModel.copyPageAt(index)
+                            Toast.makeText(context, "Page ${index + 1} copied", Toast.LENGTH_SHORT).show()
+                        },
+                        onPastePageAfter = { index ->
+                            if (viewModel.pastePageAfter(index)) {
+                                Toast.makeText(context, "Page pasted", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDuplicatePage = { index -> viewModel.duplicatePageAt(index) },
+                        onMovePage = { from, to -> viewModel.movePage(from, to) },
+                        onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
+                        onClearPage = { index -> viewModel.clearPageAt(index) },
+                        onDeletePage = { index -> viewModel.deletePageAt(index) },
+                        onCollapse = { showPagesPanel = false }
+                    )
+                }
+            }
+
             if (!showBottomBar) {
                 Surface(
-                    onClick = { showBottomBar = true },
+                    onClick = { haptic.click(); showBottomBar = true },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
                     tonalElevation = 4.dp,
@@ -1427,7 +1490,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Visibility,
+                            imageVector = Icons.Rounded.Visibility,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1444,7 +1507,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 20.dp)
+                    .padding(start = tabletSidebarOffset, bottom = 20.dp)
                     .zIndex(5f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1588,16 +1651,16 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                                 selectedFontName = textToEdit.fontName
                                                                 isTextEditing = true
                                                             }
-                                                        ) { Icon(Icons.Filled.Edit, contentDescription = "Edit text") }
+                                                        ) { Icon(Icons.Rounded.Edit, contentDescription = "Edit text") }
                                                     }
-                                                    IconButton(onClick = { viewModel.copySelection() }) {
-                                                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy")
+                                                    IconButton(onClick = { haptic.click(); viewModel.copySelection() }) {
+                                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
                                                     }
-                                                    IconButton(onClick = { viewModel.duplicateSelection() }) {
-                                                        Icon(Icons.Filled.ContentPasteGo, contentDescription = "Duplicate")
+                                                    IconButton(onClick = { haptic.click(); viewModel.duplicateSelection() }) {
+                                                        Icon(Icons.Rounded.ContentPasteGo, contentDescription = "Duplicate")
                                                     }
-                                                    IconButton(onClick = { viewModel.deleteSelection() }) {
-                                                        Icon(Icons.Filled.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                                                    IconButton(onClick = { haptic.heavyClick(); viewModel.deleteSelection() }) {
+                                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                                                     }
                                                 }
                                             }
@@ -1613,6 +1676,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                             DropdownMenuItem(
                                                                 text = { Text(builtIn) },
                                                                 onClick = {
+                                                                    haptic.click()
                                                                     viewModel.currentFontName = builtIn
                                                                     selectedFontName = builtIn
                                                                     fontMenuExpanded = false
@@ -1623,6 +1687,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                             DropdownMenuItem(
                                                                 text = { Text(font.name) },
                                                                 onClick = {
+                                                                    haptic.click()
                                                                     viewModel.currentFontName = font.name
                                                                     selectedFontName = font.name
                                                                     fontMenuExpanded = false
@@ -1655,8 +1720,8 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                             }
                                         }
                                     }
-                                    IconButton(onClick = { showToolOptions = false }) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Close options")
+                                    IconButton(onClick = { haptic.click(); showToolOptions = false }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Close options")
                                     }
                                 }
                             }
@@ -1679,11 +1744,11 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val tools = listOf(
-                                    DrawingTool.PEN to (Icons.Filled.Edit to "Pen"),
-                                    DrawingTool.HIGHLIGHTER to (Icons.Filled.BorderColor to "Highlighter"),
-                                    DrawingTool.ERASER to (Icons.Filled.LayersClear to "Eraser"),
-                                    DrawingTool.TEXT to (Icons.Filled.Title to "Text"),
-                                    DrawingTool.SELECTION to (Icons.Filled.HighlightAlt to "Select")
+                                    DrawingTool.PEN to (Icons.Rounded.Draw to "Pen"),
+                                    DrawingTool.HIGHLIGHTER to (Icons.Rounded.BorderColor to "Highlighter"),
+                                    DrawingTool.ERASER to (Icons.Rounded.AutoFixNormal to "Eraser"),
+                                    DrawingTool.TEXT to (Icons.Rounded.Title to "Text"),
+                                    DrawingTool.SELECTION to (Icons.Rounded.HighlightAlt to "Select")
                                 )
                                 tools.forEach { (tool, iconInfo) ->
                                     val (icon, label) = iconInfo
@@ -1705,7 +1770,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 }
                                 CapsuleDivider()
                                 ExpressiveIconButton(
-                                    icon = Icons.Filled.Mic,
+                                    icon = Icons.Rounded.Mic,
                                     contentDescription = if (viewModel.isRecording) "Stop recording" else "Record audio",
                                     tooltip = "Audio",
                                     selected = viewModel.isRecording,
@@ -1727,7 +1792,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
 
             if (viewModel.isCurrentNoteInfinite && !isCompactPhone) {
                 ExpressiveIconButton(
-                    icon = Icons.Default.FilterCenterFocus,
+                    icon = Icons.Rounded.FilterCenterFocus,
                     contentDescription = "Reset View",
                     tooltip = "Reset View",
                     onClick = { viewModel.cameraResetTrigger++ },
@@ -1768,7 +1833,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showRenameNoteDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); showRenameNoteDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -1804,6 +1869,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 DropdownMenuItem(
                                     text = { Text(builtIn) },
                                     onClick = {
+                                        haptic.click()
                                         selectedFontName = builtIn
                                         fontMenuExpanded = false
                                     }
@@ -1813,6 +1879,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 DropdownMenuItem(
                                     text = { Text(font.name) },
                                     onClick = {
+                                        haptic.click()
                                         selectedFontName = font.name
                                         fontMenuExpanded = false
                                     }
@@ -1853,7 +1920,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 )
             },
             dismissButton = {
-                TextButton(onClick = { isTextEditing = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); isTextEditing = false }) { Text("Cancel") }
             }
         )
     }
@@ -1888,7 +1955,7 @@ fun ColorSelectionRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                Icons.Default.Palette,
+                Icons.Rounded.Palette,
                 contentDescription = "Custom color picker",
                 tint = Color.White,
                 modifier = Modifier.size(18.dp)
@@ -1920,6 +1987,8 @@ fun ColorPickerDialog(
     onColorSelected: (Color) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     var h by remember { mutableFloatStateOf(0f) }
     var s by remember { mutableFloatStateOf(0f) }
     var v by remember { mutableFloatStateOf(0f) }
@@ -1961,7 +2030,7 @@ fun ColorPickerDialog(
             )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = { haptic.click(); onDismiss() }) { Text("Cancel") }
         }
     )
 }

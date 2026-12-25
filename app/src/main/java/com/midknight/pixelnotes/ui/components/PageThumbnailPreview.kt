@@ -2,13 +2,12 @@ package com.midknight.pixelnotes.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -33,6 +32,9 @@ import com.midknight.pixelnotes.domain.ZipSecurity
 import com.midknight.pixelnotes.ui.screens.PdfPageBackground
 import java.io.File
 
+private const val A4_VIRTUAL_WIDTH = 1080f
+private const val A4_VIRTUAL_HEIGHT = 1527f
+
 @Composable
 fun PageThumbnailPreview(
     page: PageEntity,
@@ -42,11 +44,14 @@ fun PageThumbnailPreview(
     val context = LocalContext.current
     val baseBg = if (page.canvasColor == -1) Color.White else Color(page.canvasColor)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .background(baseBg)
             .clipToBounds()
     ) {
+        val thumbW = maxWidth
+        val thumbH = maxHeight
+
         if (renderBackgroundImage && page.backgroundUri != null) {
             val uriStr = page.backgroundUri
             if (uriStr.contains("?pdfPage=")) {
@@ -103,55 +108,54 @@ fun PageThumbnailPreview(
         }
 
         if (renderBackgroundImage && page.imageData.isNotEmpty()) {
-            page.imageData.take(3).forEach { img ->
+            page.imageData.forEach { img ->
                 val resolved = remember(img.uri) {
                     if (img.uri.startsWith("internal://")) {
                         val fileName = ZipSecurity.sanitizeFileName(img.uri.removePrefix("internal://"), "image.jpg")
+                        File(context.filesDir, "inserted_images/$fileName").absolutePath
+                    } else if (img.uri.contains("inserted_images/")) {
+                        val fileName = ZipSecurity.sanitizeFileName(img.uri.substringAfterLast("/"), "image.jpg")
                         File(context.filesDir, "inserted_images/$fileName").absolutePath
                     } else {
                         img.uri
                     }
                 }
-                Box(
+                val xDp = thumbW * (img.x / A4_VIRTUAL_WIDTH)
+                val yDp = thumbH * (img.y / A4_VIRTUAL_HEIGHT)
+                val wDp = (thumbW * (img.width / A4_VIRTUAL_WIDTH)).coerceAtLeast(4.dp)
+                val hDp = (thumbH * (img.height / A4_VIRTUAL_HEIGHT)).coerceAtLeast(4.dp)
+                AsyncImage(
+                    model = resolved,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(6.dp)
-                ) {
-                    AsyncImage(
-                        model = resolved,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .clip(RoundedCornerShape(2.dp))
-                    )
-                }
+                        .offset(x = xDp, y = yDp)
+                        .width(wDp)
+                        .height(hDp)
+                )
             }
         }
 
         if (page.textData.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                page.textData.take(4).forEach { textItem ->
-                    val lineColor = Color(textItem.colorArgb).copy(alpha = 0.55f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .height(2.5.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(lineColor)
-                    )
-                }
+            page.textData.forEach { textItem ->
+                val xDp = thumbW * (textItem.x / A4_VIRTUAL_WIDTH)
+                val yDp = thumbH * (textItem.y / A4_VIRTUAL_HEIGHT)
+                val wDp = (thumbW * ((textItem.maxWidth * 0.65f) / A4_VIRTUAL_WIDTH)).coerceIn(8.dp, thumbW)
+                val hDp = (thumbH * (textItem.fontSize / A4_VIRTUAL_HEIGHT)).coerceIn(2.dp, 8.dp)
+                Box(
+                    modifier = Modifier
+                        .offset(x = xDp, y = yDp)
+                        .width(wDp)
+                        .height(hDp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color(textItem.colorArgb).copy(alpha = 0.6f))
+                )
             }
         }
 
         if (page.drawingData.isNotEmpty()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val scaleFactor = size.width / 1080f
+                val scaleFactor = size.width / A4_VIRTUAL_WIDTH
                 if (scaleFactor <= 0f) return@Canvas
                 withTransform({
                     scale(scaleX = scaleFactor, scaleY = scaleFactor, pivot = Offset.Zero)

@@ -109,7 +109,11 @@ fun ExpressiveIconButton(
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = containerColor,
                     contentColor = contentColor,
-                    disabledContainerColor = containerColor.copy(alpha = 0.38f),
+                    disabledContainerColor = if (containerColor == Color.Transparent) {
+                        Color.Transparent
+                    } else {
+                        containerColor.copy(alpha = 0.38f)
+                    },
                     disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                 ),
                 interactionSource = interactionSource
