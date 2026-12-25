@@ -63,7 +63,7 @@ fun ExpressiveIconButton(
         animationSpec = PixelNotesMotion.fastSpatialDp(),
         label = "iconButtonCorner"
     )
-    val buttonShape = RoundedCornerShape(cornerRadius)
+    val buttonShape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp))
     val buttonModifier = modifier.size(size.coerceAtLeast(40.dp))
 
     val iconButtonContent = @Composable {
@@ -170,7 +170,7 @@ fun ExpressiveFAB(
                 onClick()
             },
             modifier = modifier,
-            shape = RoundedCornerShape(cornerRadius),
+            shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp)),
             containerColor = containerColor,
             contentColor = contentColor,
             interactionSource = interactionSource
@@ -237,7 +237,7 @@ fun ExpressiveExtendedFAB(
             )
         },
         modifier = modifier,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp)),
         containerColor = containerColor,
         contentColor = contentColor,
         interactionSource = interactionSource
@@ -273,7 +273,7 @@ fun ExpressiveButton(
         },
         modifier = modifier,
         enabled = enabled,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(cornerRadius.coerceAtLeast(0.dp)),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor

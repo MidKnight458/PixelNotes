@@ -24,6 +24,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,9 +54,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -121,11 +125,18 @@ class MainActivity : ComponentActivity() {
                 val context = LocalContext.current
                 val coroutineScope = rememberCoroutineScope()
 
+                val syncState by viewModel.syncState.collectAsState()
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val transitionState = remember { SeekableTransitionState(viewModel.currentScreen) }
                 var showUpdateDialog by remember { mutableStateOf(false) }
                 var updateDialogReadyPrompt by remember { mutableStateOf(false) }
-                var currentSettingsSection by remember { mutableStateOf(SettingsSection.HUB) }
+                var currentSettingsSection by rememberSaveable { mutableStateOf(SettingsSection.HUB) }
+
+                LaunchedEffect(isExpandedWidth) {
+                    if (isExpandedWidth && drawerState.isOpen) {
+                        drawerState.close()
+                    }
+                }
 
                 LaunchedEffect(Unit) {
                     updateController.checkOnceSilently()
@@ -363,7 +374,9 @@ class MainActivity : ComponentActivity() {
                                         )
                                         ExposedDropdownMenu(
                                             expanded = expanded,
-                                            onDismissRequest = { expanded = false }
+                                            onDismissRequest = { expanded = false },
+                                            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                                         ) {
                                             availableFolders.forEach { folder ->
                                                 DropdownMenuItem(
@@ -570,6 +583,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         appearanceState = appearanceState,
                                         updateState = updateState,
+                                        syncState = syncState,
                                         currentSection = currentSettingsSection,
                                         onSelectSection = { currentSettingsSection = it },
                                         onNavigateBack = {
@@ -617,19 +631,23 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val sideMenuContent: @Composable () -> Unit = {
+                val sideMenuContent: @Composable (Boolean) -> Unit = { closeModalDrawer ->
                     SideMenu(
                         currentFolder = viewModel.currentFolderFilter,
                         folders = folders,
                         onFolderSelected = { folder ->
                             viewModel.currentFolderFilter = folder
                             viewModel.currentScreen = 0
-                            coroutineScope.launch { drawerState.close() }
+                            if (closeModalDrawer) {
+                                coroutineScope.launch { drawerState.close() }
+                            }
                         },
                         onSettingsSelected = {
                             currentSettingsSection = SettingsSection.HUB
                             viewModel.currentScreen = 2
-                            coroutineScope.launch { drawerState.close() }
+                            if (closeModalDrawer) {
+                                coroutineScope.launch { drawerState.close() }
+                            }
                         },
                         onCreateFolder = { name, parent -> viewModel.createFolder(name, parent) },
                         onRenameFolder = { oldPath, newName -> viewModel.renameFolder(oldPath, newName) },
@@ -638,31 +656,32 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (isExpandedWidth && viewModel.currentScreen == 0) {
-                        PermanentNavigationDrawer(
-                            drawerContent = {
-                                PermanentDrawerSheet(
-                                    drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    sideMenuContent()
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        drawerContent = {
+                            ModalDrawerSheet(
+                                drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                sideMenuContent(true)
+                            }
+                        },
+                        gesturesEnabled = !isExpandedWidth && viewModel.currentScreen == 0 && viewModel.selectedNotes.isEmpty()
+                    ) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            key("permanentDrawer") {
+                                if (isExpandedWidth && viewModel.currentScreen == 0) {
+                                    PermanentDrawerSheet(
+                                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                    ) {
+                                        sideMenuContent(false)
+                                    }
                                 }
                             }
-                        ) {
-                            screenHost(false)
-                        }
-                    } else {
-                        ModalNavigationDrawer(
-                            drawerState = drawerState,
-                            drawerContent = {
-                                ModalDrawerSheet(
-                                    drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    sideMenuContent()
+                            key("screenHost") {
+                                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                    screenHost(!isExpandedWidth)
                                 }
-                            },
-                            gesturesEnabled = viewModel.currentScreen == 0 && viewModel.selectedNotes.isEmpty()
-                        ) {
-                            screenHost(true)
+                            }
                         }
                     }
 

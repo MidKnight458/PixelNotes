@@ -14,11 +14,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -48,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +60,7 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
+import com.midknight.pixelnotes.features.sync.RealtimeSyncUiState
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateSettingsCard
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
@@ -67,6 +71,7 @@ fun SettingsScreen(
     viewModel: NotesViewModel,
     appearanceState: AppAppearanceState = AppAppearanceState(),
     updateState: AppUpdateState = AppUpdateState(),
+    syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
     currentSection: SettingsSection = SettingsSection.HUB,
     onSelectSection: (SettingsSection) -> Unit = {},
     onNavigateBack: () -> Unit = { viewModel.navigateBack() },
@@ -162,6 +167,8 @@ fun SettingsScreen(
         currentSection = currentSection,
         appearanceState = appearanceState,
         updateState = updateState,
+        syncState = syncState,
+        onSyncNow = { viewModel.triggerRealtimeSyncNow() },
         supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
         customFonts = customFonts,
         userEmail = viewModel.userEmail,
@@ -239,7 +246,9 @@ fun SettingsContent(
     onToggleAutoDownloadUpdates: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenUpdateDialog: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
+    onSyncNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -305,67 +314,76 @@ fun SettingsContent(
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
         ) { section ->
-            when (section) {
-                SettingsSection.HUB -> SettingsHubList(
-                    appearanceState = appearanceState,
-                    updateState = updateState,
-                    supportsDynamicColor = supportsDynamicColor,
-                    customFontCount = customFonts.size,
-                    userEmail = userEmail,
-                    onSelectSection = onSelectSection
-                )
-                SettingsSection.CLOUD_BACKUP -> CloudBackupSubScreen(
-                    userEmail = userEmail,
-                    userName = userName,
-                    userPhotoUri = userPhotoUri,
-                    showSupporterBadge = appearanceState.showSupporterBadge,
-                    isSyncing = isSyncing,
-                    onSignIn = onSignIn,
-                    onSignOut = onSignOut,
-                    onBackupToCloud = onBackupToCloud,
-                    onRestoreFromCloud = onRestoreFromCloud,
-                    onPurgeCloudData = onPurgeCloudData,
-                    onLocalBackup = onLocalBackup,
-                    onLocalRestore = onLocalRestore
-                )
-                SettingsSection.STORAGE -> StorageSubScreen(
-                    isCleaning = isCleaning,
-                    onFreeUpSpace = onFreeUpSpace
-                )
-                SettingsSection.CUSTOM_FONTS -> CustomFontsSubScreen(
-                    customFonts = customFonts,
-                    onInstallFontClick = onInstallFontClick,
-                    onDeleteFont = onDeleteFont
-                )
-                SettingsSection.PERSONALIZATION -> PersonalizationSubScreen(
-                    appearanceState = appearanceState,
-                    supportsDynamicColor = supportsDynamicColor,
-                    onThemeModeSelected = onThemeModeSelected,
-                    onToggleFollowSystemColors = onToggleFollowSystemColors,
-                    onTogglePitchBlackAmoled = onTogglePitchBlackAmoled,
-                    onSelectColorPalette = onSelectColorPalette
-                )
-                SettingsSection.SUPPORT -> SupportPixelNotesSubScreen(
-                    appearanceState = appearanceState,
-                    userName = userName,
-                    userPhotoUri = userPhotoUri,
-                    onOpenPayPal = onOpenPayPal,
-                    onToggleSupporterBadge = onToggleSupporterBadge
-                )
-                SettingsSection.APP_UPDATES -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 12.dp)
-                ) {
-                    item {
-                        AppUpdateSettingsCard(
-                            state = updateState,
-                            onToggleAutoDownload = onToggleAutoDownloadUpdates,
-                            onCheckForUpdates = onCheckForUpdates,
-                            onOpenUpdateDialog = onOpenUpdateDialog
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Box(modifier = Modifier.fillMaxSize().widthIn(max = 760.dp)) {
+                    when (section) {
+                        SettingsSection.HUB -> SettingsHubList(
+                            appearanceState = appearanceState,
+                            updateState = updateState,
+                            supportsDynamicColor = supportsDynamicColor,
+                            customFontCount = customFonts.size,
+                            userEmail = userEmail,
+                            onSelectSection = onSelectSection
                         )
+                        SettingsSection.CLOUD_BACKUP -> CloudBackupSubScreen(
+                            userEmail = userEmail,
+                            userName = userName,
+                            userPhotoUri = userPhotoUri,
+                            showSupporterBadge = appearanceState.showSupporterBadge,
+                            isSyncing = isSyncing,
+                            syncState = syncState,
+                            onSyncNow = onSyncNow,
+                            onSignIn = onSignIn,
+                            onSignOut = onSignOut,
+                            onBackupToCloud = onBackupToCloud,
+                            onRestoreFromCloud = onRestoreFromCloud,
+                            onPurgeCloudData = onPurgeCloudData,
+                            onLocalBackup = onLocalBackup,
+                            onLocalRestore = onLocalRestore
+                        )
+                        SettingsSection.STORAGE -> StorageSubScreen(
+                            isCleaning = isCleaning,
+                            onFreeUpSpace = onFreeUpSpace
+                        )
+                        SettingsSection.CUSTOM_FONTS -> CustomFontsSubScreen(
+                            customFonts = customFonts,
+                            onInstallFontClick = onInstallFontClick,
+                            onDeleteFont = onDeleteFont
+                        )
+                        SettingsSection.PERSONALIZATION -> PersonalizationSubScreen(
+                            appearanceState = appearanceState,
+                            supportsDynamicColor = supportsDynamicColor,
+                            onThemeModeSelected = onThemeModeSelected,
+                            onToggleFollowSystemColors = onToggleFollowSystemColors,
+                            onTogglePitchBlackAmoled = onTogglePitchBlackAmoled,
+                            onSelectColorPalette = onSelectColorPalette
+                        )
+                        SettingsSection.SUPPORT -> SupportPixelNotesSubScreen(
+                            appearanceState = appearanceState,
+                            userName = userName,
+                            userPhotoUri = userPhotoUri,
+                            onOpenPayPal = onOpenPayPal,
+                            onToggleSupporterBadge = onToggleSupporterBadge
+                        )
+                        SettingsSection.APP_UPDATES -> LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(vertical = 12.dp)
+                        ) {
+                            item {
+                                AppUpdateSettingsCard(
+                                    state = updateState,
+                                    onToggleAutoDownload = onToggleAutoDownloadUpdates,
+                                    onCheckForUpdates = onCheckForUpdates,
+                                    onOpenUpdateDialog = onOpenUpdateDialog
+                                )
+                            }
+                        }
+                        SettingsSection.WELCOME_GUIDE -> Unit
                     }
                 }
-                SettingsSection.WELCOME_GUIDE -> Unit
             }
         }
     }
