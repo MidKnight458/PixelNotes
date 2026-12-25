@@ -329,7 +329,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         dismissButton = {
-                            TextButton(onClick = { viewModel.showDeleteDialog = false }) {
+                            TextButton(onClick = { viewModel.clickHaptic(); viewModel.showDeleteDialog = false }) {
                                 Text("Cancel")
                             }
                         }
@@ -391,7 +391,7 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         dismissButton = {
-                            TextButton(onClick = { viewModel.showMoveDialog = false }) {
+                            TextButton(onClick = { viewModel.clickHaptic(); viewModel.showMoveDialog = false }) {
                                 Text("Cancel")
                             }
                         }

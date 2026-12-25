@@ -6,52 +6,71 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 
-class HapticManager(private val context: Context) {
-    private val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-        vibratorManager.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+class HapticManager(context: Context) {
+    private val vibrator: Vibrator? = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            vibratorManager?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    } catch (_: Exception) {
+        null
     }
 
     fun tick() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_TICK)) {
-            vibrator.vibrate(VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.5f)
-                .compose())
-        } else {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-        }
+        performVibration(
+            primitiveId = VibrationEffect.Composition.PRIMITIVE_TICK,
+            primitiveScale = 0.5f,
+            fallbackEffect = VibrationEffect.EFFECT_TICK
+        )
     }
 
     fun click() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-            vibrator.vibrate(VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.7f)
-                .compose())
-        } else {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
-        }
+        performVibration(
+            primitiveId = VibrationEffect.Composition.PRIMITIVE_CLICK,
+            primitiveScale = 0.7f,
+            fallbackEffect = VibrationEffect.EFFECT_CLICK
+        )
     }
 
     fun heavyClick() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)) {
-            vibrator.vibrate(VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 1.0f)
-                .compose())
-        } else {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
-        }
+        performVibration(
+            primitiveId = VibrationEffect.Composition.PRIMITIVE_CLICK,
+            primitiveScale = 1.0f,
+            fallbackEffect = VibrationEffect.EFFECT_HEAVY_CLICK
+        )
     }
 
     fun selection() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)) {
-            vibrator.vibrate(VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 1.0f)
-                .compose())
-        } else {
-            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+        performVibration(
+            primitiveId = VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+            primitiveScale = 1.0f,
+            fallbackEffect = VibrationEffect.EFFECT_TICK
+        )
+    }
+
+    private fun performVibration(
+        primitiveId: Int,
+        primitiveScale: Float,
+        fallbackEffect: Int
+    ) {
+        val activeVibrator = vibrator ?: return
+        try {
+            if (!activeVibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                activeVibrator.areAllPrimitivesSupported(primitiveId)
+            ) {
+                activeVibrator.vibrate(
+                    VibrationEffect.startComposition()
+                        .addPrimitive(primitiveId, primitiveScale)
+                        .compose()
+                )
+            } else {
+                activeVibrator.vibrate(VibrationEffect.createPredefined(fallbackEffect))
+            }
+        } catch (_: Exception) {
         }
     }
 }
