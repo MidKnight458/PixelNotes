@@ -84,6 +84,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
 
     val currentPages = mutableStateListOf<PageEntity>()
     var activePageIndex by mutableIntStateOf(0)
+    var copiedPage by mutableStateOf<PageEntity?>(null)
+    val hasCopiedPage: Boolean get() = copiedPage != null
 
     private val undoStack = mutableStateListOf<EditorAction>()
     private val redoStack = mutableStateListOf<EditorAction>()
@@ -422,23 +424,204 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         pasteSelection(selectionPageIndex)
     }
 
-    fun addNewPage() { 
-        commitSelection()
-        val currentPage = currentPages.getOrNull(activePageIndex)
-        val newPage = PageEntity(
-            noteId = selectedNoteWithPages?.note?.id ?: 0, 
-            pageNumber = currentPages.size,
-            paperStyle = currentPage?.paperStyle ?: 0,
-            canvasColor = currentPage?.canvasColor ?: -1
+    private fun clonePageEntity(source: PageEntity, targetPageNumber: Int): PageEntity {
+        val clonedStrokes = source.drawingData.map { stroke ->
+            stroke.copy(points = stroke.points.map { it.copy() })
+        }
+        val clonedTexts = source.textData.map { text ->
+            text.copy(id = java.util.UUID.randomUUID().toString())
+        }
+        val clonedImages = source.imageData.map { img ->
+            img.copy(id = java.util.UUID.randomUUID().toString())
+        }
+        return PageEntity(
+            pageId = 0,
+            noteId = selectedNoteWithPages?.note?.id ?: 0,
+            pageNumber = targetPageNumber,
+            drawingData = clonedStrokes,
+            textData = clonedTexts,
+            imageData = clonedImages,
+            audioData = emptyList(),
+            paperStyle = source.paperStyle,
+            canvasColor = source.canvasColor,
+            backgroundUri = source.backgroundUri
         )
-        currentPages.add(newPage)
-        activePageIndex = currentPages.lastIndex 
     }
-    fun deletePageAt(index: Int) { commitSelection(); if (currentPages.size > 1) { currentPages.removeAt(index); if (activePageIndex >= currentPages.size) activePageIndex = currentPages.size - 1 } }
-    fun movePage(fromIndex: Int, toIndex: Int) { commitSelection(); if (fromIndex == toIndex) return; val page = currentPages.removeAt(fromIndex); currentPages.add(toIndex, page); if (activePageIndex == fromIndex) activePageIndex = toIndex else if (activePageIndex in minOf(fromIndex, toIndex)..maxOf(fromIndex, toIndex)) { if (fromIndex < toIndex) activePageIndex-- else activePageIndex++ } }
-    fun updateActivePageBackground(uri: String?) { if(currentPages.isNotEmpty()) currentPages[activePageIndex] = currentPages[activePageIndex].copy(backgroundUri = uri) }
-    fun updateActivePagePaperStyle(style: Int) { if(currentPages.isNotEmpty()) currentPages[activePageIndex] = currentPages[activePageIndex].copy(paperStyle = style) }
-    fun updateActivePageCanvasColor(color: Int) { if(currentPages.isNotEmpty()) currentPages[activePageIndex] = currentPages[activePageIndex].copy(canvasColor = color) }
+
+    private fun normalizePageNumbers() {
+        for (i in currentPages.indices) {
+            if (currentPages[i].pageNumber != i) {
+                currentPages[i] = currentPages[i].copy(pageNumber = i)
+            }
+        }
+    }
+
+    private fun remapStacksForInsert(insertIndex: Int) {
+        val remappedUndo = undoStack.map { action ->
+            if (action.pageIndex >= insertIndex) action.copy(pageIndex = action.pageIndex + 1) else action
+        }
+        undoStack.clear()
+        undoStack.addAll(remappedUndo)
+        val remappedRedo = redoStack.map { action ->
+            if (action.pageIndex >= insertIndex) action.copy(pageIndex = action.pageIndex + 1) else action
+        }
+        redoStack.clear()
+        redoStack.addAll(remappedRedo)
+        if (activeAudioPageIndex >= insertIndex) {
+            activeAudioPageIndex += 1
+        }
+    }
+
+    private fun remapStacksForDelete(removedIndex: Int) {
+        val remappedUndo = undoStack.mapNotNull { action ->
+            when {
+                action.pageIndex == removedIndex -> null
+                action.pageIndex > removedIndex -> action.copy(pageIndex = action.pageIndex - 1)
+                else -> action
+            }
+        }
+        undoStack.clear()
+        undoStack.addAll(remappedUndo)
+        val remappedRedo = redoStack.mapNotNull { action ->
+            when {
+                action.pageIndex == removedIndex -> null
+                action.pageIndex > removedIndex -> action.copy(pageIndex = action.pageIndex - 1)
+                else -> action
+            }
+        }
+        redoStack.clear()
+        redoStack.addAll(remappedRedo)
+        when {
+            activeAudioPageIndex == removedIndex -> stopAudio()
+            activeAudioPageIndex > removedIndex -> activeAudioPageIndex -= 1
+        }
+    }
+
+    private fun remapPageIndexForMove(index: Int, fromIndex: Int, toIndex: Int): Int {
+        if (index == fromIndex) return toIndex
+        return if (fromIndex < toIndex) {
+            if (index in (fromIndex + 1)..toIndex) index - 1 else index
+        } else {
+            if (index in toIndex until fromIndex) index + 1 else index
+        }
+    }
+
+    fun addNewPage() {
+        insertPageAt(currentPages.size, activePageIndex)
+    }
+
+    fun insertPageAt(index: Int, inheritFromIndex: Int = activePageIndex) {
+        commitSelection()
+        val insertIndex = index.coerceIn(0, currentPages.size)
+        val templatePage = currentPages.getOrNull(inheritFromIndex)
+        val newPage = PageEntity(
+            noteId = selectedNoteWithPages?.note?.id ?: 0,
+            pageNumber = insertIndex,
+            paperStyle = templatePage?.paperStyle ?: 0,
+            canvasColor = templatePage?.canvasColor ?: -1
+        )
+        remapStacksForInsert(insertIndex)
+        currentPages.add(insertIndex, newPage)
+        normalizePageNumbers()
+        activePageIndex = insertIndex
+    }
+
+    fun copyPageAt(index: Int) {
+        val source = currentPages.getOrNull(index) ?: return
+        copiedPage = clonePageEntity(source, 0)
+    }
+
+    fun pastePageAfter(index: Int): Boolean {
+        val template = copiedPage ?: return false
+        commitSelection()
+        val insertIndex = (index + 1).coerceIn(0, currentPages.size)
+        val pasted = clonePageEntity(template, insertIndex)
+        remapStacksForInsert(insertIndex)
+        currentPages.add(insertIndex, pasted)
+        normalizePageNumbers()
+        activePageIndex = insertIndex
+        return true
+    }
+
+    fun duplicatePageAt(index: Int) {
+        val source = currentPages.getOrNull(index) ?: return
+        commitSelection()
+        val insertIndex = (index + 1).coerceIn(0, currentPages.size)
+        val duplicated = clonePageEntity(source, insertIndex)
+        remapStacksForInsert(insertIndex)
+        currentPages.add(insertIndex, duplicated)
+        normalizePageNumbers()
+        activePageIndex = insertIndex
+    }
+
+    fun clearPageAt(index: Int) {
+        val page = currentPages.getOrNull(index) ?: return
+        commitSelection()
+        if (page.drawingData.isEmpty() && page.textData.isEmpty() && page.imageData.isEmpty()) return
+        undoStack.add(
+            EditorAction(
+                pageIndex = index,
+                strokes = page.drawingData,
+                texts = page.textData,
+                images = page.imageData,
+                isAdd = false
+            )
+        )
+        redoStack.clear()
+        currentPages[index] = page.copy(
+            drawingData = emptyList(),
+            textData = emptyList(),
+            imageData = emptyList()
+        )
+        activePageIndex = index
+    }
+
+    fun deletePageAt(index: Int) {
+        commitSelection()
+        if (currentPages.size <= 1 || index !in currentPages.indices) return
+        currentPages.removeAt(index)
+        remapStacksForDelete(index)
+        normalizePageNumbers()
+        if (activePageIndex >= currentPages.size) {
+            activePageIndex = currentPages.lastIndex
+        } else if (activePageIndex > index) {
+            activePageIndex -= 1
+        }
+    }
+
+    fun movePage(fromIndex: Int, toIndex: Int) {
+        commitSelection()
+        if (fromIndex == toIndex || fromIndex !in currentPages.indices || toIndex !in currentPages.indices) return
+        val page = currentPages.removeAt(fromIndex)
+        currentPages.add(toIndex, page)
+        val remappedUndo = undoStack.map { it.copy(pageIndex = remapPageIndexForMove(it.pageIndex, fromIndex, toIndex)) }
+        undoStack.clear()
+        undoStack.addAll(remappedUndo)
+        val remappedRedo = redoStack.map { it.copy(pageIndex = remapPageIndexForMove(it.pageIndex, fromIndex, toIndex)) }
+        redoStack.clear()
+        redoStack.addAll(remappedRedo)
+        if (activeAudioPageIndex in 0..currentPages.lastIndex) {
+            activeAudioPageIndex = remapPageIndexForMove(activeAudioPageIndex, fromIndex, toIndex)
+        }
+        activePageIndex = remapPageIndexForMove(activePageIndex, fromIndex, toIndex)
+        normalizePageNumbers()
+    }
+
+    fun updatePagePaperStyle(index: Int, style: Int) {
+        if (index in currentPages.indices) {
+            currentPages[index] = currentPages[index].copy(paperStyle = style)
+        }
+    }
+
+    fun updatePageCanvasColor(index: Int, color: Int) {
+        if (index in currentPages.indices) {
+            currentPages[index] = currentPages[index].copy(canvasColor = color)
+        }
+    }
+
+    fun updateActivePageBackground(uri: String?) { if (currentPages.isNotEmpty()) currentPages[activePageIndex] = currentPages[activePageIndex].copy(backgroundUri = uri) }
+    fun updateActivePagePaperStyle(style: Int) { updatePagePaperStyle(activePageIndex, style) }
+    fun updateActivePageCanvasColor(color: Int) { updatePageCanvasColor(activePageIndex, color) }
 
     fun updateEraserWidth(width: Float) {
         currentEraserWidth = width
@@ -567,7 +750,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         if (noteWP != null && noteWP.note.id > 0) {
             sessionSavedNoteIds[editorSessionId] = noteWP.note.id
         }
-        selectedNoteWithPages = noteWP; undoStack.clear(); redoStack.clear(); currentColor = Color.Black; currentStrokeWidth = 8f; currentEraserWidth = 20f; currentTextSize = 40f; currentFontName = "Default"; setTool(DrawingTool.PEN); currentPages.clear()
+        selectedNoteWithPages = noteWP; undoStack.clear(); redoStack.clear(); copiedPage = null; currentColor = Color.Black; currentStrokeWidth = 8f; currentEraserWidth = 20f; currentTextSize = 40f; currentFontName = "Default"; setTool(DrawingTool.PEN); currentPages.clear()
         isCurrentNoteInfinite = noteWP?.note?.isInfinite ?: isInfinite
         cameraResetTrigger++
         cameraPan = androidx.compose.ui.geometry.Offset.Zero
@@ -613,6 +796,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         commitSelection()
         cancelRecording()
         stopAudio()
+        copiedPage = null
         val sessionId = editorSessionId
         val shouldSave = !isNoteBlank()
         val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())

@@ -1,0 +1,607 @@
+package com.midknight.pixelnotes.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ContentPasteGo
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Grain
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
+import com.midknight.pixelnotes.data.PageEntity
+import com.midknight.pixelnotes.domain.HapticManager
+
+@Composable
+fun PagesSidebar(
+    pages: List<PageEntity>,
+    activePageIndex: Int,
+    hasCopiedPage: Boolean,
+    onSelectPage: (Int) -> Unit,
+    onAddPage: () -> Unit,
+    onInsertPageBefore: (Int) -> Unit,
+    onInsertPageAfter: (Int) -> Unit,
+    onCopyPage: (Int) -> Unit,
+    onPastePageAfter: (Int) -> Unit,
+    onDuplicatePage: (Int) -> Unit,
+    onMovePage: (Int, Int) -> Unit,
+    onUpdatePagePaperStyle: (Int, Int) -> Unit,
+    onClearPage: (Int) -> Unit,
+    onDeletePage: (Int) -> Unit,
+    onCollapse: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val swapThresholdPx = with(density) { 150.dp.toPx() }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
+    var optionsMenuPageIndex by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(activePageIndex, pages.size) {
+        if (activePageIndex in pages.indices && draggingIndex == -1) {
+            listState.animateScrollToItem(activePageIndex)
+        }
+    }
+
+    val dialogIndex = optionsMenuPageIndex
+    if (dialogIndex != null && dialogIndex in pages.indices) {
+        val pageItem = pages[dialogIndex]
+        Dialog(
+            onDismissRequest = { optionsMenuPageIndex = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Page ${dialogIndex + 1} options",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        PageActionDialogRow(
+                            icon = Icons.Filled.Add,
+                            label = "Add page before",
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onInsertPageBefore(dialogIndex)
+                            }
+                        )
+                        PageActionDialogRow(
+                            icon = Icons.Filled.Add,
+                            label = "Add page after",
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onInsertPageAfter(dialogIndex)
+                            }
+                        )
+                        PageActionDialogRow(
+                            icon = Icons.Filled.ContentCopy,
+                            label = "Copy page",
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onCopyPage(dialogIndex)
+                            }
+                        )
+                        PageActionDialogRow(
+                            icon = Icons.Filled.ContentPaste,
+                            label = "Paste page after",
+                            enabled = hasCopiedPage,
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onPastePageAfter(dialogIndex)
+                            }
+                        )
+                        PageActionDialogRow(
+                            icon = Icons.Filled.ContentPasteGo,
+                            label = "Duplicate page",
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onDuplicatePage(dialogIndex)
+                            }
+                        )
+                        if (dialogIndex > 0 || dialogIndex < pages.lastIndex) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        if (dialogIndex > 0) {
+                            PageActionDialogRow(
+                                icon = Icons.Filled.ArrowUpward,
+                                label = "Move up",
+                                onClick = {
+                                    optionsMenuPageIndex = null
+                                    onMovePage(dialogIndex, dialogIndex - 1)
+                                }
+                            )
+                            PageActionDialogRow(
+                                icon = Icons.Filled.VerticalAlignTop,
+                                label = "Move to top",
+                                onClick = {
+                                    optionsMenuPageIndex = null
+                                    onMovePage(dialogIndex, 0)
+                                }
+                            )
+                        }
+                        if (dialogIndex < pages.lastIndex) {
+                            PageActionDialogRow(
+                                icon = Icons.Filled.ArrowDownward,
+                                label = "Move down",
+                                onClick = {
+                                    optionsMenuPageIndex = null
+                                    onMovePage(dialogIndex, dialogIndex + 1)
+                                }
+                            )
+                            PageActionDialogRow(
+                                icon = Icons.Filled.VerticalAlignBottom,
+                                label = "Move to bottom",
+                                onClick = {
+                                    optionsMenuPageIndex = null
+                                    onMovePage(dialogIndex, pages.lastIndex)
+                                }
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                0 to Icons.Filled.CheckBoxOutlineBlank,
+                                1 to Icons.Filled.ViewHeadline,
+                                2 to Icons.Filled.GridOn,
+                                3 to Icons.Filled.Grain
+                            ).forEach { (styleId, icon) ->
+                                val label = when (styleId) {
+                                    1 -> "Lined"
+                                    2 -> "Grid"
+                                    3 -> "Dotted"
+                                    else -> "Blank"
+                                }
+                                IconButton(
+                                    onClick = {
+                                        optionsMenuPageIndex = null
+                                        onUpdatePagePaperStyle(dialogIndex, styleId)
+                                    },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (pageItem.paperStyle == styleId) {
+                                                MaterialTheme.colorScheme.primaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLow
+                                            }
+                                        )
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = "Template: $label",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = if (pageItem.paperStyle == styleId) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        PageActionDialogRow(
+                            icon = Icons.Filled.CleaningServices,
+                            label = "Clear page",
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onClearPage(dialogIndex)
+                            }
+                        )
+                        PageActionDialogRow(
+                            icon = Icons.Filled.Delete,
+                            label = "Delete page",
+                            enabled = pages.size > 1,
+                            tint = if (pages.size > 1) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            onClick = {
+                                optionsMenuPageIndex = null
+                                onDeletePage(dialogIndex)
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(onClick = { optionsMenuPageIndex = null }) {
+                            Text("Close")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxHeight()
+            .width(248.dp),
+        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Pages (${pages.size})",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasCopiedPage) {
+                        IconButton(
+                            onClick = {
+                                haptic.click()
+                                onPastePageAfter(activePageIndex)
+                            },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentPaste,
+                                contentDescription = "Paste page",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.click()
+                            onAddPage()
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Add page",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.click()
+                            onCollapse()
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Collapse pages sidebar",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                itemsIndexed(
+                    items = pages,
+                    key = { index, page -> "${page.pageId}_${page.pageNumber}_$index" }
+                ) { index, pageItem ->
+                    val isSelected = activePageIndex == index
+                    val isDragging = draggingIndex == index
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isDragging) 2f else 0f)
+                            .graphicsLayer {
+                                if (isDragging) {
+                                    translationY = dragAccumulatedY * 0.35f
+                                    scaleX = 1.03f
+                                    scaleY = 1.03f
+                                }
+                            }
+                    ) {
+                        Card(
+                            onClick = {
+                                haptic.click()
+                                onSelectPage(index)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(1f / 1.414f)
+                                .pointerInput(pages.size, index) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            haptic.selection()
+                                            draggingIndex = index
+                                            dragAccumulatedY = 0f
+                                        },
+                                        onDragEnd = {
+                                            draggingIndex = -1
+                                            dragAccumulatedY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingIndex = -1
+                                            dragAccumulatedY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragAccumulatedY += dragAmount.y
+                                            if (dragAccumulatedY > swapThresholdPx && draggingIndex in 0 until pages.lastIndex) {
+                                                haptic.tick()
+                                                val next = draggingIndex + 1
+                                                onMovePage(draggingIndex, next)
+                                                draggingIndex = next
+                                                dragAccumulatedY = 0f
+                                            } else if (dragAccumulatedY < -swapThresholdPx && draggingIndex > 0) {
+                                                haptic.tick()
+                                                val prev = draggingIndex - 1
+                                                onMovePage(draggingIndex, prev)
+                                                draggingIndex = prev
+                                                dragAccumulatedY = 0f
+                                            }
+                                        }
+                                    )
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            border = if (isSelected) {
+                                BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+                            )
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                PageThumbnailPreview(
+                                    page = pageItem,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(3.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                )
+
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    if (pageItem.audioData.isNotEmpty()) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Mic,
+                                                contentDescription = "Has audio",
+                                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                modifier = Modifier
+                                                    .padding(4.dp)
+                                                    .size(11.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { optionsMenuPageIndex = index },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Page ${index + 1} options",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (hasCopiedPage) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.click()
+                            onPastePageAfter(activePageIndex)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = CircleShape
+                    ) {
+                        Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Paste Page")
+                    }
+                }
+                FilledTonalButton(
+                    onClick = {
+                        haptic.click()
+                        onAddPage()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add Page")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageActionDialogRow(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    val contentColor = if (enabled) tint else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = contentColor
+        )
+    }
+}
