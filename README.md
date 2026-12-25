@@ -59,6 +59,10 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 - **Pro-Grade Swipe-to-Select:** Long-press and glide across cards to batch-select multiple notes and folders with smooth edge auto-scrolling and tactile feedback.
 - **Trash & Recovery:** Accidentally deleted a note? Restore it anytime from Trash, or empty the bin when you're ready.
 - **Built-in Storage Cleaner:** Reclaim device space in Settings with one-tap orphaned file cleanup.
+- **Smart Page Sidebar (Samsung Notes Style):** Open the collapsible **Pages** sidebar with live vector page thumbnails, long-press drag reordering, add before/after, copy, paste, duplicate, move up/down/top/bottom, per-page template switching, undoable clear page, and delete.
+- **Home View Switcher:** Switch between **Grid**, **Small grid**, **List** (with live page thumbnails), and **Compact list** views right from the home header, persisted across sessions and account sign-outs.
+- **USI 2.0 Precision & Natural 2-Finger Gestures:** Smooth monotonic pressure curve with lift-spike suppression, hover nib preview, active palm rejection, barrel-button selection, tail eraser width isolation, jitter-proof shape snapping, focal-point-invariant pinch zoom/pan, and smooth zoom-out snap-back.
+- **Compact Phone Editor Capsule:** On portrait phones, the top toolbar matches the floating bottom capsule with quick Undo/Redo, Finger/Stylus toggle, Pages drawer, Insert, and a clean overflow menu.
 - **Floating Audio Notes:** Record lecture audio right inside any page with a live input level bar, clip chips, and an expandable wavy playback player.
 - **In-App Auto-Updater:** Stay up to date with automatic GitHub Releases checks, optional background downloads, progress banners, safe APK verification, and one-tap installation directly from Settings or the home screen.
 
@@ -92,7 +96,7 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v1.7.0`**).
+2. Download the latest `.apk` file (currently **`v1.8.0`**).
 3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
