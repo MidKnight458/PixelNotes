@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -38,13 +38,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.domain.AudioData
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.domain.formatAudioDuration
 
 @Composable
@@ -55,6 +58,8 @@ fun AudioRecordingBar(
     onStopAndSave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     val normalizedLevel = (recordingAmplitude / 16000f).coerceIn(0.08f, 1f)
     Surface(
         modifier = modifier
@@ -95,22 +100,30 @@ fun AudioRecordingBar(
                     trackColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f)
                 )
             }
-            IconButton(onClick = onCancel) {
+            IconButton(
+                onClick = {
+                    haptic.click()
+                    onCancel()
+                }
+            ) {
                 Icon(
-                    imageVector = Icons.Default.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = "Cancel recording",
                     tint = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
             Button(
-                onClick = onStopAndSave,
+                onClick = {
+                    haptic.heavyClick()
+                    onStopAndSave()
+                },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Stop,
+                    imageVector = Icons.Rounded.Stop,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -135,6 +148,8 @@ fun FloatingAudioPlayer(
     modifier: Modifier = Modifier
 ) {
     if (audios.isEmpty()) return
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     val activeAudio = audios.find { it.id == activeAudioId }
 
     Column(
@@ -169,9 +184,14 @@ fun FloatingAudioPlayer(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            FilledTonalIconButton(onClick = { onTogglePlay(audio) }) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    haptic.click()
+                                    onTogglePlay(audio)
+                                }
+                            ) {
                                 Icon(
-                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = if (isPlaying) "Pause audio" else "Play audio"
                                 )
                             }
@@ -198,16 +218,26 @@ fun FloatingAudioPlayer(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            IconButton(onClick = { onDelete(audio) }) {
+                            IconButton(
+                                onClick = {
+                                    haptic.heavyClick()
+                                    onDelete(audio)
+                                }
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = Icons.Rounded.DeleteOutline,
                                     contentDescription = "Delete audio clip",
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
-                            IconButton(onClick = onStop) {
+                            IconButton(
+                                onClick = {
+                                    haptic.click()
+                                    onStop()
+                                }
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Close audio player"
                                 )
                             }
@@ -233,7 +263,10 @@ fun FloatingAudioPlayer(
                     val isActive = audio.id == activeAudioId
                     FilterChip(
                         selected = isActive,
-                        onClick = { onTogglePlay(audio) },
+                        onClick = {
+                            haptic.tick()
+                            onTogglePlay(audio)
+                        },
                         label = {
                             Text(
                                 text = "Clip ${index + 1} · ${formatAudioDuration(audio.durationMs)}",
@@ -242,7 +275,7 @@ fun FloatingAudioPlayer(
                         },
                         leadingIcon = {
                             Icon(
-                                imageVector = if (isActive && isPlaying) Icons.Default.GraphicEq else Icons.Default.Mic,
+                                imageVector = if (isActive && isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.Mic,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp)
                             )

@@ -20,26 +20,27 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -75,6 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.CustomFont
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
@@ -99,14 +102,19 @@ fun SettingsToggleSwitch(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = {
+            haptic.tick()
+            onCheckedChange(it)
+        },
         enabled = enabled,
         modifier = modifier,
         thumbContent = {
             Icon(
-                imageVector = if (checked) Icons.Filled.Check else Icons.Filled.Close,
+                imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
                 contentDescription = null,
                 modifier = Modifier.size(SwitchDefaults.IconSize)
             )
@@ -147,8 +155,13 @@ fun SettingsHubTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.click()
+            onClick()
+        },
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -189,7 +202,7 @@ fun SettingsHubTile(
                 )
             }
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -208,6 +221,8 @@ fun SettingsToggleCard(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -217,6 +232,7 @@ fun SettingsToggleCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = enabled, role = Role.Switch) {
+                    haptic.tick()
                     onCheckedChange(!checked)
                 }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -269,6 +285,8 @@ fun ThemeColorPaletteGrid(
     onSelectColorPalette: (AppColorPalette) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     val systemColorsActive = followSystemColors && supportsDynamicColor
     FlowRow(
         modifier = modifier.fillMaxWidth(),
@@ -292,6 +310,7 @@ fun ThemeColorPaletteGrid(
                     .clip(CircleShape)
                     .border(borderWidth, borderColor, CircleShape)
                     .clickable(role = Role.RadioButton) {
+                        haptic.click()
                         onSelectColorPalette(palette)
                     }
                     .semantics {
@@ -309,7 +328,7 @@ fun ThemeColorPaletteGrid(
                 ) {
                     if (isSelected) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             tint = checkColor,
                             modifier = Modifier.size(18.dp)
@@ -331,6 +350,8 @@ fun PersonalizationSubScreen(
     onSelectColorPalette: (AppColorPalette) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -355,7 +376,7 @@ fun PersonalizationSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SettingsSquircleBadge(
-                        icon = Icons.Filled.Palette,
+                        icon = Icons.Rounded.Palette,
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -427,7 +448,7 @@ fun PersonalizationSubScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Check,
+                                        imageVector = Icons.Rounded.Check,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.size(16.dp)
@@ -448,7 +469,10 @@ fun PersonalizationSubScreen(
                         ThemeMode.entries.forEachIndexed { index, mode ->
                             SegmentedButton(
                                 selected = appearanceState.themeMode == mode,
-                                onClick = { onThemeModeSelected(mode) },
+                                onClick = {
+                                    haptic.tick()
+                                    onThemeModeSelected(mode)
+                                },
                                 shape = SegmentedButtonDefaults.itemShape(
                                     index = index,
                                     count = ThemeMode.entries.size
@@ -462,7 +486,7 @@ fun PersonalizationSubScreen(
                 }
 
                 SettingsToggleCard(
-                    icon = Icons.Filled.AutoAwesome,
+                    icon = Icons.Rounded.AutoAwesome,
                     title = "Follow system colors",
                     subtitle = if (supportsDynamicColor) {
                         "Use Material You wallpaper colors when supported (Android 12+)."
@@ -475,7 +499,7 @@ fun PersonalizationSubScreen(
                 )
 
                 SettingsToggleCard(
-                    icon = Icons.Filled.Contrast,
+                    icon = Icons.Rounded.Contrast,
                     title = "Pitch black (AMOLED)",
                     subtitle = "Use true black (#000000) instead of dark gray when dark mode is active.",
                     checked = appearanceState.pitchBlackAmoled,
@@ -518,6 +542,8 @@ fun SupportPixelNotesSubScreen(
     onToggleSupporterBadge: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -543,7 +569,7 @@ fun SupportPixelNotesSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SettingsSquircleBadge(
-                        icon = Icons.Outlined.FavoriteBorder,
+                        icon = if (appearanceState.showSupporterBadge) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                         iconTint = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -561,14 +587,17 @@ fun SupportPixelNotesSubScreen(
                 )
 
                 Button(
-                    onClick = onOpenPayPal,
+                    onClick = {
+                        haptic.click()
+                        onOpenPayPal()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                     shape = CircleShape
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.VolunteerActivism,
+                        imageVector = Icons.Rounded.VolunteerActivism,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp)
                     )
@@ -584,6 +613,7 @@ fun SupportPixelNotesSubScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .clickable(role = Role.Switch) {
+                            haptic.tick()
                             onToggleSupporterBadge(!appearanceState.showSupporterBadge)
                         }
                         .padding(vertical = 4.dp),
@@ -591,7 +621,7 @@ fun SupportPixelNotesSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.WorkspacePremium,
+                        imageVector = Icons.Rounded.WorkspacePremium,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp)
@@ -690,6 +720,8 @@ fun CloudBackupSubScreen(
     onLocalRestore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     var showPurgeConfirm by remember { mutableStateOf(false) }
 
     if (showPurgeConfirm) {
@@ -710,7 +742,7 @@ fun CloudBackupSubScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showPurgeConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); showPurgeConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -762,11 +794,11 @@ fun CloudBackupSubScreen(
 
                 if (userEmail == null) {
                     Button(
-                        onClick = onSignIn,
+                        onClick = { haptic.click(); onSignIn() },
                         modifier = Modifier.fillMaxWidth(),
                         shape = CircleShape
                     ) {
-                        Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Sign in with Google")
                     }
@@ -776,20 +808,20 @@ fun CloudBackupSubScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onBackupToCloud,
+                            onClick = { haptic.click(); onBackupToCloud() },
                             enabled = !isSyncing,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Filled.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (isSyncing) "Syncing..." else "Backup")
                         }
                         OutlinedButton(
-                            onClick = onRestoreFromCloud,
+                            onClick = { haptic.click(); onRestoreFromCloud() },
                             enabled = !isSyncing,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Restore")
                         }
@@ -803,17 +835,17 @@ fun CloudBackupSubScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TextButton(
-                            onClick = { showPurgeConfirm = true },
+                            onClick = { haptic.heavyClick(); showPurgeConfirm = true },
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
                         ) {
-                            Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Delete cloud data")
                         }
-                        TextButton(onClick = onSignOut) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        TextButton(onClick = { haptic.click(); onSignOut() }) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Sign out")
                         }
@@ -850,18 +882,18 @@ fun CloudBackupSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = onLocalBackup,
+                        onClick = { haptic.click(); onLocalBackup() },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Export ZIP")
                     }
                     OutlinedButton(
-                        onClick = onLocalRestore,
+                        onClick = { haptic.click(); onLocalRestore() },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Filled.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Restore ZIP")
                     }
@@ -877,6 +909,8 @@ fun StorageSubScreen(
     onFreeUpSpace: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -901,7 +935,7 @@ fun StorageSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SettingsSquircleBadge(
-                        icon = Icons.Filled.CleaningServices,
+                        icon = Icons.Rounded.CleaningServices,
                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                         iconTint = MaterialTheme.colorScheme.onErrorContainer
                     )
@@ -917,7 +951,7 @@ fun StorageSubScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
-                    onClick = onFreeUpSpace,
+                    onClick = { haptic.heavyClick(); onFreeUpSpace() },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer
@@ -927,7 +961,7 @@ fun StorageSubScreen(
                     shape = CircleShape
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CleaningServices,
+                        imageVector = Icons.Rounded.CleaningServices,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -946,6 +980,8 @@ fun CustomFontsSubScreen(
     onDeleteFont: (CustomFont) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -971,7 +1007,7 @@ fun CustomFontsSubScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     SettingsSquircleBadge(
-                        icon = Icons.Filled.FontDownload,
+                        icon = Icons.Rounded.FontDownload,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconTint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -987,12 +1023,12 @@ fun CustomFontsSubScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Button(
-                    onClick = onInstallFontClick,
+                    onClick = { haptic.click(); onInstallFontClick() },
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.FontDownload,
+                        imageVector = Icons.Rounded.FontDownload,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1030,7 +1066,7 @@ fun CustomFontsSubScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.TextFields,
+                                imageVector = Icons.Rounded.TextFields,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.secondary
                             )
@@ -1047,9 +1083,9 @@ fun CustomFontsSubScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = { onDeleteFont(font) }) {
+                        IconButton(onClick = { haptic.heavyClick(); onDeleteFont(font) }) {
                             Icon(
-                                imageVector = Icons.Filled.Delete,
+                                imageVector = Icons.Rounded.Delete,
                                 contentDescription = "Delete font ${font.name}",
                                 tint = MaterialTheme.colorScheme.error
                             )

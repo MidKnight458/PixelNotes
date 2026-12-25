@@ -27,17 +27,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.AllOut
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.filled.VolunteerActivism
-import androidx.compose.material.icons.filled.WorkspacePremium
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AllOut
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VolunteerActivism
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,13 +56,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
@@ -90,6 +94,8 @@ fun WelcomeGuideScreen(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     var currentStep by remember { mutableIntStateOf(0) }
     val progress = (currentStep + 1).toFloat() / TOTAL_WELCOME_STEPS.toFloat()
 
@@ -115,7 +121,12 @@ fun WelcomeGuideScreen(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                TextButton(onClick = onFinish) {
+                TextButton(
+                    onClick = {
+                        haptic.click()
+                        onFinish()
+                    }
+                ) {
                     Text("Skip")
                 }
             }
@@ -191,7 +202,12 @@ fun WelcomeGuideScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (currentStep > 0) {
-                    TextButton(onClick = { currentStep -= 1 }) {
+                    TextButton(
+                        onClick = {
+                            haptic.click()
+                            currentStep -= 1
+                        }
+                    ) {
                         Text("Back")
                     }
                 } else {
@@ -199,6 +215,7 @@ fun WelcomeGuideScreen(
                 }
                 Button(
                     onClick = {
+                        haptic.click()
                         if (currentStep < TOTAL_WELCOME_STEPS - 1) {
                             currentStep += 1
                         } else {
@@ -214,7 +231,7 @@ fun WelcomeGuideScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -280,13 +297,22 @@ private fun WelcomeOverviewStep() {
         modifier = Modifier
             .size(76.dp)
             .clip(RoundedCornerShape(22.dp))
-            .background(MaterialTheme.colorScheme.primary),
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF1A56DB),
+                        Color(0xFF1A73E8),
+                        Color(0xFF1EA7FF),
+                        Color(0xFF7C8CFF)
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Filled.Draw,
+            imageVector = Icons.Rounded.Draw,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = Color.White,
             modifier = Modifier.size(38.dp)
         )
     }
@@ -305,27 +331,27 @@ private fun WelcomeOverviewStep() {
     )
 
     WelcomeFeatureCard(
-        icon = Icons.Filled.AllOut,
+        icon = Icons.Rounded.AllOut,
         title = "A4 pages & infinite canvas",
         subtitle = "Switch between structured virtual PDF pages and a 50x zoom infinite drawing surface."
     )
     WelcomeFeatureCard(
-        icon = Icons.Filled.Draw,
+        icon = Icons.Rounded.Draw,
         title = "Stylus, text, images & audio",
         subtitle = "Pressure-sensitive pens, shape snap, custom fonts, floating images, and synced audio notes."
     )
     WelcomeFeatureCard(
-        icon = Icons.Filled.PictureAsPdf,
+        icon = Icons.Rounded.PictureAsPdf,
         title = "PDF & .pxnote portability",
         subtitle = "Annotate imported PDFs and share merged PDFs or portable .pxnote archives."
     )
     WelcomeFeatureCard(
-        icon = Icons.Filled.Cloud,
+        icon = Icons.Rounded.Cloud,
         title = "Google Drive & ZIP backups",
         subtitle = "Keep your notes safe with encrypted Google Drive App Data sync or local ZIP snapshots."
     )
     WelcomeFeatureCard(
-        icon = Icons.Filled.Palette,
+        icon = Icons.Rounded.Palette,
         title = "Themes & AMOLED pitch black",
         subtitle = "Follow system colors, pick from 8 custom palettes, or enable true pitch-black dark mode."
     )
@@ -340,8 +366,10 @@ private fun WelcomeThemeStep(
     onTogglePitchBlackAmoled: (Boolean) -> Unit,
     onSelectColorPalette: (AppColorPalette) -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     SettingsSquircleBadge(
-        icon = Icons.Filled.Palette,
+        icon = Icons.Rounded.Palette,
         containerColor = MaterialTheme.colorScheme.primaryContainer,
         iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.size(64.dp)
@@ -363,7 +391,10 @@ private fun WelcomeThemeStep(
         ThemeMode.entries.forEachIndexed { index, mode ->
             SegmentedButton(
                 selected = appearanceState.themeMode == mode,
-                onClick = { onThemeModeSelected(mode) },
+                onClick = {
+                    haptic.tick()
+                    onThemeModeSelected(mode)
+                },
                 shape = SegmentedButtonDefaults.itemShape(
                     index = index,
                     count = ThemeMode.entries.size
@@ -376,7 +407,7 @@ private fun WelcomeThemeStep(
     }
 
     SettingsToggleCard(
-        icon = Icons.Filled.AutoAwesome,
+        icon = Icons.Rounded.AutoAwesome,
         title = "Follow system colors",
         subtitle = if (supportsDynamicColor) {
             "Use Material You wallpaper colors (Android 12+)."
@@ -390,7 +421,7 @@ private fun WelcomeThemeStep(
     )
 
     SettingsToggleCard(
-        icon = Icons.Filled.Contrast,
+        icon = Icons.Rounded.Contrast,
         title = "Pitch black (AMOLED)",
         subtitle = "True #000000 background when dark mode is active.",
         checked = appearanceState.pitchBlackAmoled,
@@ -412,7 +443,7 @@ private fun WelcomeUpdatesStep(
     onToggleAutoDownloadUpdates: (Boolean) -> Unit
 ) {
     SettingsSquircleBadge(
-        icon = Icons.Filled.SystemUpdate,
+        icon = Icons.Rounded.SystemUpdate,
         containerColor = MaterialTheme.colorScheme.secondaryContainer,
         iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.size(64.dp)
@@ -431,7 +462,7 @@ private fun WelcomeUpdatesStep(
     )
 
     SettingsToggleCard(
-        icon = Icons.Filled.SystemUpdate,
+        icon = Icons.Rounded.SystemUpdate,
         title = "Background auto-download",
         subtitle = "Download new APK releases silently and prompt you when ready to install.",
         checked = updateState.autoDownloadEnabled,
@@ -440,7 +471,7 @@ private fun WelcomeUpdatesStep(
     )
 
     WelcomeFeatureCard(
-        icon = Icons.Filled.Cloud,
+        icon = Icons.Rounded.Cloud,
         title = "Installed version: ${updateState.installedVersion?.display ?: "Latest"}",
         subtitle = "Manual checks and release notes are always available under Settings → App updates."
     )
@@ -454,6 +485,8 @@ private fun WelcomeFinishStep(
     onOpenPayPal: () -> Unit,
     onToggleSupporterBadge: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     SupporterAvatar(
         photoUri = userPhotoUri,
         showSupporterRing = appearanceState.showSupporterBadge,
@@ -475,14 +508,17 @@ private fun WelcomeFinishStep(
     )
 
     Button(
-        onClick = onOpenPayPal,
+        onClick = {
+            haptic.click()
+            onOpenPayPal()
+        },
         shape = CircleShape,
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
     ) {
         Icon(
-            imageVector = Icons.Filled.VolunteerActivism,
+            imageVector = Icons.Rounded.VolunteerActivism,
             contentDescription = null,
             modifier = Modifier.size(18.dp)
         )
@@ -491,7 +527,7 @@ private fun WelcomeFinishStep(
     }
 
     SettingsToggleCard(
-        icon = Icons.Filled.WorkspacePremium,
+        icon = Icons.Rounded.WorkspacePremium,
         title = "Show supporter badge",
         subtitle = if (appearanceState.showSupporterBadge) {
             "Blue supporter ring active for ${userName ?: "your profile"}."

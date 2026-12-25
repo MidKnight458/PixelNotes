@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -119,7 +119,7 @@ fun FolderCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isSelected) Icons.Default.Check else Icons.Default.Folder,
+                    imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Folder,
                     contentDescription = if (isSelected) "Selected" else null,
                     tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else contentColor,
                     modifier = Modifier.size(iconSize)

@@ -21,16 +21,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AllInbox
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AllInbox
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -117,7 +117,7 @@ fun SideMenu(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); showCreateDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -149,7 +149,7 @@ fun SideMenu(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); showRenameDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -173,7 +173,7 @@ fun SideMenu(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); showDeleteConfirmDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -206,7 +206,7 @@ fun SideMenu(
                 )
             }
             ExpressiveIconButton(
-                icon = Icons.Default.CreateNewFolder,
+                icon = Icons.Rounded.CreateNewFolder,
                 contentDescription = "New Folder",
                 tooltip = "New Folder",
                 onClick = {
@@ -229,7 +229,7 @@ fun SideMenu(
             item {
                 NavigationDrawerItem(
                     label = { Text("All Notes", style = MaterialTheme.typography.labelLarge) },
-                    icon = { Icon(Icons.Default.AllInbox, contentDescription = null) },
+                    icon = { Icon(Icons.Rounded.AllInbox, contentDescription = null) },
                     selected = currentFolder == "All Notes",
                     onClick = {
                         haptic.click()
@@ -284,7 +284,7 @@ fun SideMenu(
             item {
                 NavigationDrawerItem(
                     label = { Text("Trash", style = MaterialTheme.typography.labelLarge) },
-                    icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                    icon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
                     selected = currentFolder == "Trash",
                     onClick = {
                         haptic.click()
@@ -297,7 +297,7 @@ fun SideMenu(
             item {
                 NavigationDrawerItem(
                     label = { Text("Settings", style = MaterialTheme.typography.labelLarge) },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
                     selected = false,
                     onClick = {
                         haptic.click()
@@ -324,7 +324,7 @@ private fun FolderTreeNode(
     var isExpanded by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     val hasChildren = node.children.isNotEmpty()
-    val icon: ImageVector = Icons.Default.Folder
+    val icon: ImageVector = Icons.Rounded.Folder
 
     Box(modifier = Modifier.padding(start = (depth * 16).dp)) {
         DrawerFolderRow(
@@ -353,16 +353,18 @@ private fun FolderTreeNode(
         ) {
             DropdownMenuItem(
                 text = { Text("New Subfolder") },
-                leadingIcon = { Icon(Icons.Default.CreateNewFolder, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showMenu = false
                     onAddSubfolder(node.folder.path)
                 }
             )
             DropdownMenuItem(
                 text = { Text("Rename") },
-                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                 onClick = {
+                    haptic.click()
                     showMenu = false
                     onRename(node.folder.path, node.folder.name)
                 }
@@ -371,12 +373,13 @@ private fun FolderTreeNode(
                 text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                 leadingIcon = {
                     Icon(
-                        Icons.Default.Delete,
+                        Icons.Rounded.Delete,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error
                     )
                 },
                 onClick = {
+                    haptic.heavyClick()
                     showMenu = false
                     onDelete(node.folder.path)
                 }
@@ -430,9 +433,9 @@ private fun DrawerFolderRow(
             if (hasChildren) {
                 Icon(
                     imageVector = if (isExpanded) {
-                        Icons.Default.KeyboardArrowDown
+                        Icons.Rounded.KeyboardArrowDown
                     } else {
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight
                     },
                     contentDescription = if (isExpanded) "Collapse folder" else "Expand folder",
                     modifier = Modifier
@@ -445,7 +448,7 @@ private fun DrawerFolderRow(
         },
         badge = {
             ExpressiveIconButton(
-                icon = Icons.Default.Add,
+                icon = Icons.Rounded.Add,
                 contentDescription = "Add subfolder to $label",
                 onClick = onAddSubfolder,
                 size = 32.dp,

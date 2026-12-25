@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -26,11 +26,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 
 @Composable
@@ -41,6 +44,9 @@ fun AppUpdateSettingsCard(
     onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -74,7 +80,7 @@ fun AppUpdateSettingsCard(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.SystemUpdate,
+                    imageVector = Icons.Rounded.SystemUpdate,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
@@ -100,13 +106,16 @@ fun AppUpdateSettingsCard(
                 }
                 Switch(
                     checked = state.autoDownloadEnabled,
-                    onCheckedChange = onToggleAutoDownload,
+                    onCheckedChange = {
+                        haptic.tick()
+                        onToggleAutoDownload(it)
+                    },
                     thumbContent = {
                         Icon(
                             imageVector = if (state.autoDownloadEnabled) {
-                                Icons.Filled.Check
+                                Icons.Rounded.Check
                             } else {
-                                Icons.Filled.Close
+                                Icons.Rounded.Close
                             },
                             contentDescription = null,
                             modifier = Modifier.size(SwitchDefaults.IconSize)
@@ -151,7 +160,10 @@ fun AppUpdateSettingsCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
-                    onClick = onCheckForUpdates,
+                    onClick = {
+                        haptic.click()
+                        onCheckForUpdates()
+                    },
                     enabled = !state.isChecking && !state.isDownloading
                 ) {
                     if (state.isChecking) {
@@ -165,7 +177,12 @@ fun AppUpdateSettingsCard(
                 }
 
                 if (state.hasUpdate) {
-                    OutlinedButton(onClick = onOpenUpdateDialog) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.click()
+                            onOpenUpdateDialog()
+                        }
+                    ) {
                         Text(
                             when {
                                 state.isReadyToInstall -> "Install Now"

@@ -21,14 +21,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -149,6 +150,7 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptic.click()
                     showNameDialog = false
                     pendingFontUri = null
                 }) { Text("Cancel") }
@@ -167,10 +169,7 @@ fun SettingsScreen(
         userPhotoUri = viewModel.userPhotoUri,
         isSyncing = viewModel.isSyncing,
         isCleaning = isCleaning,
-        onSelectSection = { section ->
-            haptic.click()
-            onSelectSection(section)
-        },
+        onSelectSection = onSelectSection,
         onNavigateBack = onNavigateBack,
         onThemeModeSelected = onThemeModeSelected,
         onToggleFollowSystemColors = onToggleFollowSystemColors,
@@ -242,6 +241,8 @@ fun SettingsContent(
     onOpenUpdateDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     if (currentSection == SettingsSection.WELCOME_GUIDE) {
         WelcomeGuideScreen(
             appearanceState = appearanceState,
@@ -274,9 +275,9 @@ fun SettingsContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = { haptic.click(); onNavigateBack() }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back"
                         )
                     }
@@ -410,7 +411,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.Cloud,
+                icon = Icons.Rounded.Cloud,
                 title = "Cloud sync & backups",
                 subtitle = cloudSubtitle,
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
@@ -420,7 +421,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.CleaningServices,
+                icon = Icons.Rounded.CleaningServices,
                 title = "Storage management",
                 subtitle = "Clean orphaned media & temp files",
                 iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -430,7 +431,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.FontDownload,
+                icon = Icons.Rounded.FontDownload,
                 title = "Custom fonts",
                 subtitle = fontsSubtitle,
                 iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f),
@@ -444,7 +445,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.Palette,
+                icon = Icons.Rounded.Palette,
                 title = "Personalization",
                 subtitle = appearanceState.settingsSummary(supportsDynamicColor),
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
@@ -454,7 +455,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Outlined.FavoriteBorder,
+                icon = if (appearanceState.showSupporterBadge) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 title = "Support Pixel Notes",
                 subtitle = supportSubtitle,
                 iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -464,7 +465,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.SystemUpdate,
+                icon = Icons.Rounded.SystemUpdate,
                 title = "App updates",
                 subtitle = updatesSubtitle,
                 iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -474,7 +475,7 @@ private fun SettingsHubList(
         }
         item {
             SettingsHubTile(
-                icon = Icons.Filled.AutoAwesome,
+                icon = Icons.Rounded.AutoAwesome,
                 title = "Welcome guide",
                 subtitle = "Review the welcome tour and initial setup",
                 iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),

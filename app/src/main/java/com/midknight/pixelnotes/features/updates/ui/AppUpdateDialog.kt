@@ -17,12 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,12 +34,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
@@ -70,6 +71,8 @@ fun AppUpdateDialog(
     onOpenGitHub: () -> Unit
 ) {
     val update = state.availableUpdate ?: return
+    val context = LocalContext.current
+    val haptic = androidx.compose.runtime.remember { HapticManager(context) }
 
     DisposableEffect(Unit) {
         AppUpdateDialogGuard.isOpen = true
@@ -126,9 +129,9 @@ fun AppUpdateDialog(
                         ) {
                             Icon(
                                 imageVector = if (state.isReadyToInstall) {
-                                    Icons.Default.CheckCircle
+                                    Icons.Rounded.CheckCircle
                                 } else {
-                                    Icons.Default.SystemUpdate
+                                    Icons.Rounded.SystemUpdate
                                 },
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer
@@ -154,7 +157,7 @@ fun AppUpdateDialog(
                         }
                     }
                     ExpressiveIconButton(
-                        icon = Icons.AutoMirrored.Filled.OpenInNew,
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = "Open release on GitHub",
                         tooltip = "View on GitHub",
                         onClick = onOpenGitHub,
@@ -182,7 +185,7 @@ fun AppUpdateDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -210,7 +213,7 @@ fun AppUpdateDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Security,
+                                    imageVector = Icons.Rounded.Security,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
@@ -249,7 +252,7 @@ fun AppUpdateDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ErrorOutline,
+                                imageVector = Icons.Rounded.ErrorOutline,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -389,7 +392,12 @@ fun AppUpdateDialog(
                             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TextButton(onClick = onDismiss) {
+                            TextButton(
+                                onClick = {
+                                    haptic.click()
+                                    onDismiss()
+                                }
+                            ) {
                                 Text("Later")
                             }
                             ExpressiveButton(

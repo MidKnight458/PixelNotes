@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Downloading
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -20,11 +20,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 
 @Composable
@@ -36,6 +39,9 @@ fun AppUpdateBanner(
 ) {
     val update = state.availableUpdate ?: return
     if (state.dismissedBanner && !state.isDownloading) return
+
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
 
     val containerColor = if (state.isReadyToInstall) {
         MaterialTheme.colorScheme.primaryContainer
@@ -61,9 +67,9 @@ fun AppUpdateBanner(
     }
 
     val icon = when {
-        state.isDownloading -> Icons.Default.Downloading
-        state.isReadyToInstall -> Icons.Default.CheckCircle
-        else -> Icons.Default.SystemUpdate
+        state.isDownloading -> Icons.Rounded.Downloading
+        state.isReadyToInstall -> Icons.Rounded.CheckCircle
+        else -> Icons.Rounded.SystemUpdate
     }
 
     Surface(
@@ -71,7 +77,10 @@ fun AppUpdateBanner(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onOpenDialog),
+            .clickable {
+                haptic.click()
+                onOpenDialog()
+            },
         shape = RoundedCornerShape(24.dp),
         color = containerColor
     ) {
@@ -103,9 +112,14 @@ fun AppUpdateBanner(
                     )
                 }
                 if (!state.isDownloading) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(
+                        onClick = {
+                            haptic.click()
+                            onDismiss()
+                        }
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Dismiss update banner",
                             tint = contentColor
                         )

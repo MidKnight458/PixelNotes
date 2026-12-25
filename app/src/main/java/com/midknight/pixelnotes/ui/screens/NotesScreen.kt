@@ -38,36 +38,36 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.DriveFileMove
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AllOut
-import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AllOut
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material.icons.rounded.ViewHeadline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -227,7 +227,7 @@ fun NotesScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { folderToDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); folderToDelete = null }) { Text("Cancel") }
             }
         )
     }
@@ -258,7 +258,7 @@ fun NotesScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { folderToRename = null }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); folderToRename = null }) { Text("Cancel") }
             }
         )
     }
@@ -293,6 +293,7 @@ fun NotesScreen(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptic.click()
                     showNewFolderDialog = false
                     newFolderNameInput = ""
                 }) { Text("Cancel") }
@@ -318,7 +319,7 @@ fun NotesScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.showEmptyTrashDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.click(); viewModel.showEmptyTrashDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -373,7 +374,7 @@ fun NotesScreen(
                         ) {
                             if (showNavigationMenuButton) {
                                 ExpressiveIconButton(
-                                    icon = Icons.Default.Menu,
+                                    icon = Icons.Rounded.Menu,
                                     contentDescription = "Open navigation menu",
                                     tooltip = "Menu",
                                     onClick = onMenuClick
@@ -404,15 +405,15 @@ fun NotesScreen(
                                 ),
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Default.Search,
+                                        imageVector = Icons.Rounded.Search,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        IconButton(onClick = { haptic.click(); searchQuery = "" }) {
+                                            Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
                                         }
                                     }
                                 },
@@ -425,7 +426,7 @@ fun NotesScreen(
                                 size = 40.dp,
                                 contentDescription = "Account and Sync",
                                 gapColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                onClick = { showProfileDialog = true }
+                                onClick = { haptic.click(); showProfileDialog = true }
                             )
                         }
                     }
@@ -451,7 +452,7 @@ fun NotesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ExpressiveIconButton(
-                                icon = Icons.Default.Close,
+                                icon = Icons.Rounded.Close,
                                 contentDescription = "Clear Selection",
                                 tooltip = "Clear Selection",
                                 onClick = onClearSelection,
@@ -466,14 +467,14 @@ fun NotesScreen(
                             )
                             if (currentFolder == "Trash") {
                                 ExpressiveIconButton(
-                                    icon = Icons.Default.Restore,
+                                    icon = Icons.Rounded.Restore,
                                     contentDescription = "Restore",
                                     tooltip = "Restore",
                                     onClick = onActionRestore,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 ExpressiveIconButton(
-                                    icon = Icons.Default.DeleteForever,
+                                    icon = Icons.Rounded.DeleteForever,
                                     contentDescription = "Delete Permanently",
                                     tooltip = "Delete Permanently",
                                     onClick = onActionDelete,
@@ -482,7 +483,7 @@ fun NotesScreen(
                             } else {
                                 if (selectedNotes.size == 1 && viewModel.selectedFolders.isEmpty()) {
                                     ExpressiveIconButton(
-                                        icon = Icons.Default.FileUpload,
+                                        icon = Icons.Rounded.FileUpload,
                                         contentDescription = "Export .pxnote",
                                         tooltip = "Export .pxnote",
                                         onClick = { onExportPxNote(selectedNotes.first()) },
@@ -491,21 +492,21 @@ fun NotesScreen(
                                 }
                                 if (viewModel.selectedFolders.isEmpty()) {
                                     ExpressiveIconButton(
-                                        icon = Icons.AutoMirrored.Filled.DriveFileMove,
+                                        icon = Icons.AutoMirrored.Rounded.DriveFileMove,
                                         contentDescription = "Move",
                                         tooltip = "Move",
                                         onClick = onActionMove,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     ExpressiveIconButton(
-                                        icon = Icons.Default.PictureAsPdf,
+                                        icon = Icons.Rounded.PictureAsPdf,
                                         contentDescription = "Merge PDF",
                                         tooltip = "Merge PDF",
                                         onClick = onActionExport,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     ExpressiveIconButton(
-                                        icon = Icons.Default.Share,
+                                        icon = Icons.Rounded.Share,
                                         contentDescription = "Share",
                                         tooltip = "Share",
                                         onClick = onActionShare,
@@ -513,7 +514,7 @@ fun NotesScreen(
                                     )
                                 }
                                 ExpressiveIconButton(
-                                    icon = Icons.Default.Delete,
+                                    icon = Icons.Rounded.Delete,
                                     contentDescription = "Move to Trash",
                                     tooltip = "Trash",
                                     onClick = onActionDelete,
@@ -528,7 +529,7 @@ fun NotesScreen(
         floatingActionButton = {
             if (currentFolder == "Trash" && displayedNotes.isNotEmpty()) {
                 ExpressiveFAB(
-                    icon = Icons.Default.DeleteSweep,
+                    icon = Icons.Rounded.DeleteSweep,
                     tooltip = "Empty Trash",
                     onClick = { viewModel.showEmptyTrashDialog = true },
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -554,7 +555,7 @@ fun NotesScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             FabMenuPill(
-                                icon = Icons.Default.CreateNewFolder,
+                                icon = Icons.Rounded.CreateNewFolder,
                                 label = "New Folder",
                                 onClick = {
                                     viewModel.showFabMenu = false
@@ -562,7 +563,7 @@ fun NotesScreen(
                                 }
                             )
                             FabMenuPill(
-                                icon = Icons.Default.FileOpen,
+                                icon = Icons.Rounded.FileOpen,
                                 label = "Import .pxnote",
                                 onClick = {
                                     viewModel.showFabMenu = false
@@ -570,7 +571,7 @@ fun NotesScreen(
                                 }
                             )
                             FabMenuPill(
-                                icon = Icons.Default.PictureAsPdf,
+                                icon = Icons.Rounded.PictureAsPdf,
                                 label = "Import PDF",
                                 onClick = {
                                     viewModel.showFabMenu = false
@@ -578,7 +579,7 @@ fun NotesScreen(
                                 }
                             )
                             FabMenuPill(
-                                icon = Icons.Default.AllOut,
+                                icon = Icons.Rounded.AllOut,
                                 label = "Infinite Canvas",
                                 onClick = {
                                     viewModel.showFabMenu = false
@@ -587,7 +588,7 @@ fun NotesScreen(
                                 emphasized = true
                             )
                             FabMenuPill(
-                                icon = Icons.Default.Description,
+                                icon = Icons.Rounded.Description,
                                 label = "A4 Note",
                                 onClick = {
                                     viewModel.showFabMenu = false
@@ -598,7 +599,7 @@ fun NotesScreen(
                         }
                     }
                     ExpressiveFAB(
-                        icon = if (viewModel.showFabMenu) Icons.Default.Close else Icons.Default.Add,
+                        icon = if (viewModel.showFabMenu) Icons.Rounded.Close else Icons.Rounded.Add,
                         tooltip = if (viewModel.showFabMenu) "Close menu" else "Create or import",
                         onClick = { viewModel.showFabMenu = !viewModel.showFabMenu },
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -775,6 +776,7 @@ fun NotesScreen(
                             if (currentFolder != "All Notes") {
                                 AssistChip(
                                     onClick = {
+                                        haptic.click()
                                         val parent = when {
                                             currentFolder == "Trash" -> "All Notes"
                                             currentFolder.contains("/") -> currentFolder.substringBeforeLast("/")
@@ -787,7 +789,7 @@ fun NotesScreen(
                                     },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp)
                                         )
@@ -827,11 +829,11 @@ fun NotesScreen(
                                     ) {
                                         Icon(
                                             imageVector = if (currentFolder == "Trash") {
-                                                Icons.Default.DeleteSweep
+                                                Icons.Rounded.DeleteSweep
                                             } else if (searchQuery.isNotBlank()) {
-                                                Icons.Default.Search
+                                                Icons.Rounded.Search
                                             } else {
-                                                Icons.Default.FolderOpen
+                                                Icons.Rounded.FolderOpen
                                             },
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
@@ -1000,12 +1002,14 @@ fun NotesViewModeButton(
     onModeSelected: (NotesViewMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     var expanded by remember { mutableStateOf(false) }
     val currentIcon = when (currentMode) {
-        NotesViewMode.GRID -> Icons.Default.GridView
-        NotesViewMode.COMPACT_GRID -> Icons.Default.Apps
-        NotesViewMode.LIST -> Icons.Default.ViewAgenda
-        NotesViewMode.COMPACT_LIST -> Icons.Default.ViewHeadline
+        NotesViewMode.GRID -> Icons.Rounded.GridView
+        NotesViewMode.COMPACT_GRID -> Icons.Rounded.Apps
+        NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
+        NotesViewMode.COMPACT_LIST -> Icons.Rounded.ViewHeadline
     }
 
     Box(modifier = modifier) {
@@ -1023,10 +1027,10 @@ fun NotesViewModeButton(
         ) {
             NotesViewMode.entries.forEach { mode ->
                 val icon = when (mode) {
-                    NotesViewMode.GRID -> Icons.Default.GridView
-                    NotesViewMode.COMPACT_GRID -> Icons.Default.Apps
-                    NotesViewMode.LIST -> Icons.Default.ViewAgenda
-                    NotesViewMode.COMPACT_LIST -> Icons.Default.ViewHeadline
+                    NotesViewMode.GRID -> Icons.Rounded.GridView
+                    NotesViewMode.COMPACT_GRID -> Icons.Rounded.Apps
+                    NotesViewMode.LIST -> Icons.Rounded.ViewAgenda
+                    NotesViewMode.COMPACT_LIST -> Icons.Rounded.ViewHeadline
                 }
                 val isSelected = mode == currentMode
                 DropdownMenuItem(
@@ -1035,7 +1039,7 @@ fun NotesViewModeButton(
                     trailingIcon = {
                         if (isSelected) {
                             Icon(
-                                imageVector = Icons.Default.Check,
+                                imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -1043,6 +1047,7 @@ fun NotesViewModeButton(
                         }
                     },
                     onClick = {
+                        haptic.tick()
                         expanded = false
                         onModeSelected(mode)
                     }
@@ -1059,8 +1064,13 @@ private fun FabMenuPill(
     onClick: () -> Unit,
     emphasized: Boolean = false
 ) {
+    val context = LocalContext.current
+    val haptic = remember { HapticManager(context) }
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptic.click()
+            onClick()
+        },
         shape = MaterialTheme.shapes.large,
         color = if (emphasized) {
             MaterialTheme.colorScheme.secondaryContainer
@@ -1155,7 +1165,7 @@ fun ProfileDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     ExpressiveIconButton(
-                        icon = Icons.Default.Close,
+                        icon = Icons.Rounded.Close,
                         contentDescription = "Close",
                         onClick = onDismiss,
                         modifier = Modifier.align(Alignment.CenterEnd)
@@ -1190,29 +1200,29 @@ fun ProfileDialog(
                     Column {
                         if (userEmail == null) {
                             ProfileDialogRow(
-                                icon = Icons.Default.GroupAdd,
+                                icon = Icons.Rounded.GroupAdd,
                                 text = "Sign in with Google",
                                 onClick = onSignIn
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
-                                icon = Icons.Default.FileUpload,
+                                icon = Icons.Rounded.FileUpload,
                                 text = "Create Local Backup (.zip)",
                                 onClick = onLocalBackup
                             )
                             ProfileDialogRow(
-                                icon = Icons.Default.FileDownload,
+                                icon = Icons.Rounded.FileDownload,
                                 text = "Restore Local Backup (.zip)",
                                 onClick = onLocalRestore
                             )
                         } else {
                             ProfileDialogRow(
-                                icon = Icons.Default.Backup,
+                                icon = Icons.Rounded.Backup,
                                 text = if (isSyncing && !localIsRestoring) "Backing up..." else "Backup to Drive",
                                 onClick = onBackup
                             )
                             ProfileDialogRow(
-                                icon = Icons.Default.CloudDownload,
+                                icon = Icons.Rounded.CloudDownload,
                                 text = if (localIsRestoring) "Restoring..." else "Restore from Drive",
                                 onClick = {
                                     localIsRestoring = true
@@ -1221,24 +1231,24 @@ fun ProfileDialog(
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
-                                icon = Icons.Default.FileUpload,
+                                icon = Icons.Rounded.FileUpload,
                                 text = "Create Local Backup (.zip)",
                                 onClick = onLocalBackup
                             )
                             ProfileDialogRow(
-                                icon = Icons.Default.FileDownload,
+                                icon = Icons.Rounded.FileDownload,
                                 text = "Restore Local Backup (.zip)",
                                 onClick = onLocalRestore
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
-                                icon = Icons.Default.DeleteForever,
+                                icon = Icons.Rounded.DeleteForever,
                                 text = "Delete Cloud Data",
                                 onClick = { showPurgeConfirm = true },
                                 destructive = true
                             )
                             ProfileDialogRow(
-                                icon = Icons.AutoMirrored.Filled.Logout,
+                                icon = Icons.AutoMirrored.Rounded.Logout,
                                 text = "Sign out",
                                 onClick = onSignOut
                             )

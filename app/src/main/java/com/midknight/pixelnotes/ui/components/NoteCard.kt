@@ -16,11 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AllOut
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.rounded.AllOut
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -101,9 +101,9 @@ fun NoteCard(
         else -> "A4"
     }
     val typeIcon = when {
-        note.pdfPath != null -> Icons.Default.PictureAsPdf
-        note.isInfinite -> Icons.Default.AllOut
-        else -> Icons.Default.Description
+        note.pdfPath != null -> Icons.Rounded.PictureAsPdf
+        note.isInfinite -> Icons.Rounded.AllOut
+        else -> Icons.Rounded.Description
     }
     val shape = when (viewMode) {
         NotesViewMode.COMPACT_LIST -> RoundedCornerShape(14.dp)
@@ -189,7 +189,7 @@ fun NoteCard(
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Mic,
+                                imageVector = Icons.Rounded.Mic,
                                 contentDescription = "$audioCount audio clips",
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(14.dp)
@@ -231,7 +231,7 @@ fun NoteCard(
                         SelectedCheckBadge(small = true)
                     } else if (audioCount > 0) {
                         Icon(
-                            imageVector = Icons.Default.Mic,
+                            imageVector = Icons.Rounded.Mic,
                             contentDescription = "$audioCount audio clips",
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)
@@ -309,7 +309,7 @@ fun NoteCard(
                         )
                         if (audioCount > 0) {
                             Icon(
-                                imageVector = Icons.Default.Mic,
+                                imageVector = Icons.Rounded.Mic,
                                 contentDescription = "$audioCount audio clips",
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(13.dp)
@@ -349,7 +349,7 @@ fun NoteCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isSelected) Icons.Default.Check else typeIcon,
+                        imageVector = if (isSelected) Icons.Rounded.Check else typeIcon,
                         contentDescription = if (isSelected) "Selected" else null,
                         tint = if (isSelected) {
                             MaterialTheme.colorScheme.onPrimary
@@ -388,7 +388,7 @@ private fun SelectedCheckBadge(small: Boolean = false) {
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Default.Check,
+            imageVector = Icons.Rounded.Check,
             contentDescription = "Selected",
             tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(if (small) 12.dp else 15.dp)
