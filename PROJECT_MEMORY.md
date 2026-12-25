@@ -5,9 +5,9 @@ Living memory document maintained across sessions to keep context compact and ac
 ## Current State
 - **Repository:** `https://github.com/MidKnight458/PixelNotes`
 - **Package / Application ID:** `com.midknight.pixelnotes`
-- **Current Release:** `v1.6.0` (`versionCode = 13`, `versionName = "1.6.0"`)
-- **Previous Releases:** `v1.5.0` (`versionCode = 12`), `v1.4.2-beta` (`versionCode = 11`)
-- **Verification Status:** `50/50` unit, security, geometry, and Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors; zero comments in new/rewritten Kotlin files.
+- **Current Release:** `v1.6.1` (`versionCode = 14`, `versionName = "1.6.1"`)
+- **Previous Releases:** `v1.6.0` (`versionCode = 13`), `v1.5.0` (`versionCode = 12`), `v1.4.2-beta` (`versionCode = 11`)
+- **Verification Status:** `55/55` unit, security, geometry, persistence, and Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors; zero comments in new/rewritten Kotlin files.
 - **Min / Target / Compile SDK:** `29` / `36` / `36`
 - **Stack:** Kotlin `2.2.10`, Jetpack Compose BOM `2026.02.01`, Material 3 `1.4.0` + `material3-window-size-class:1.4.0`, AGP `9.3.1`, Gradle `9.5.0`, Room `2.8.4` (DB v15), Gson `2.10.1`, Coil `2.6.0`, Credentials `1.6.0`, Google Drive API v3.
 
@@ -62,6 +62,7 @@ Living memory document maintained across sessions to keep context compact and ac
 - **Release Tooling:** `REQUIRE_RELEASE_SIGNING=1 ./scripts/release.sh vX.Y.Z`, authenticated `gh` CLI (`MidKnight458`).
 
 ## Release History
+- **v1.6.1 (`versionCode = 14`):** Fixed duplicate note creation when exiting the editor (removed double `saveCurrentNote()` + `onBack()` call in `DrawingScreen`, added `saveMutex`, per-session `editorSessionId`/`sessionSavedNoteIds` tracking, `isClosingCurrentSession` guard, PDF import session ordering fix, and `addFloatingImageToPage` session check) plus 5 regression tests in `NotesViewModelSaveTest` (**55 total tests passing**).
 - **v1.6.0 (`versionCode = 13`):** Full Material 3 redesign (semantic light/dark color roles, typography, shapes, `PixelNotesMotion`, adaptive `PermanentNavigationDrawer` on Expanded windows, accessible M3 controls, single-scrim `MorphingLoaderOverlay`, segmented tool controls, labeled FAB pills), Zip Slip & backup hardening (`ZipSecurity`, staging-first restore, safe DB snapshot), fixed in-editor PDF/pxnote Save & Share, full finger mode supporting all 5 tools, `PdfBitmapCache` LRU caching, floating audio recording & wavy playback UI wired into `DrawingScreen`, note rename dialog, and expanded suite of **50 passing tests**.
 - **v1.5.0 (`versionCode = 12`):** Native Android in-app auto-updater using GitHub Releases, production release keystore configured, Google Web Client ID configured, local release script, `WORKFLOW.md`, `PROJECT_MEMORY.md`, and updated `GEMINI.md` rules.
 - **v1.4.2-beta (`versionCode = 11`):** Swipe-to-select overhaul, 60fps autoscroll, haptics audit, stability fixes, virtual PDF pagination, Room 2.8.4.
