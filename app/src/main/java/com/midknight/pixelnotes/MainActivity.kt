@@ -66,6 +66,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.midknight.pixelnotes.data.NoteDatabase
 import com.midknight.pixelnotes.domain.PdfExporter
+import com.midknight.pixelnotes.features.appearance.AppAppearanceViewModel
+import com.midknight.pixelnotes.features.appearance.AppAppearanceViewModelFactory
+import com.midknight.pixelnotes.features.appearance.PAYPAL_SUPPORT_URL
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateViewModel
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateViewModelFactory
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateDialog
@@ -76,6 +79,7 @@ import com.midknight.pixelnotes.ui.components.SideMenu
 import com.midknight.pixelnotes.ui.screens.DrawingScreen
 import com.midknight.pixelnotes.ui.screens.NotesScreen
 import com.midknight.pixelnotes.ui.screens.SettingsScreen
+import com.midknight.pixelnotes.ui.screens.SettingsSection
 import com.midknight.pixelnotes.ui.theme.PixelNotesTheme
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModelFactory
@@ -88,6 +92,7 @@ import kotlin.coroutines.cancellation.CancellationException
 class MainActivity : ComponentActivity() {
     private lateinit var notesViewModel: NotesViewModel
     private lateinit var appUpdateViewModel: AppUpdateViewModel
+    private lateinit var appAppearanceViewModel: AppAppearanceViewModel
 
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,14 +102,16 @@ class MainActivity : ComponentActivity() {
         val dao = database.noteDao()
         notesViewModel = ViewModelProvider(this, NotesViewModelFactory(dao, applicationContext))[NotesViewModel::class.java]
         appUpdateViewModel = ViewModelProvider(this, AppUpdateViewModelFactory(applicationContext))[AppUpdateViewModel::class.java]
+        appAppearanceViewModel = ViewModelProvider(this, AppAppearanceViewModelFactory(applicationContext))[AppAppearanceViewModel::class.java]
 
         handleIntent(intent)
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             val isExpandedWidth = windowSizeClass.widthSizeClass == WindowWidthSizeClass.Expanded
+            val appearanceState by appAppearanceViewModel.state.collectAsState()
 
-            PixelNotesTheme {
+            PixelNotesTheme(appearanceState = appearanceState) {
                 val viewModel: NotesViewModel = notesViewModel
                 val updateState by appUpdateViewModel.state.collectAsState()
                 val updateController = appUpdateViewModel.controller
@@ -118,6 +125,7 @@ class MainActivity : ComponentActivity() {
                 val transitionState = remember { SeekableTransitionState(viewModel.currentScreen) }
                 var showUpdateDialog by remember { mutableStateOf(false) }
                 var updateDialogReadyPrompt by remember { mutableStateOf(false) }
+                var currentSettingsSection by remember { mutableStateOf(SettingsSection.HUB) }
 
                 LaunchedEffect(Unit) {
                     updateController.checkOnceSilently()
@@ -228,6 +236,15 @@ class MainActivity : ComponentActivity() {
                         try {
                             progressFlow.collect { }
                             viewModel.clearSelection()
+                        } catch (_: CancellationException) {
+                        }
+                        return@PredictiveBackHandler
+                    }
+
+                    if (viewModel.currentScreen == 2 && currentSettingsSection != SettingsSection.HUB) {
+                        try {
+                            progressFlow.collect { }
+                            currentSettingsSection = SettingsSection.HUB
                         } catch (_: CancellationException) {
                         }
                         return@PredictiveBackHandler
@@ -534,6 +551,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onDismissUpdateBanner = { updateController.dismissBanner() },
                                         onRefreshUpdates = { updateController.checkForUpdate(silent = true) },
+                                        showSupporterBadge = appearanceState.showSupporterBadge,
                                         viewModel = viewModel
                                     )
                                     1 -> DrawingScreen(
@@ -548,7 +566,40 @@ class MainActivity : ComponentActivity() {
                                     )
                                     2 -> SettingsScreen(
                                         viewModel = viewModel,
+                                        appearanceState = appearanceState,
                                         updateState = updateState,
+                                        currentSection = currentSettingsSection,
+                                        onSelectSection = { currentSettingsSection = it },
+                                        onNavigateBack = {
+                                            if (currentSettingsSection != SettingsSection.HUB) {
+                                                currentSettingsSection = SettingsSection.HUB
+                                            } else {
+                                                viewModel.navigateBack()
+                                            }
+                                        },
+                                        onThemeModeSelected = { appAppearanceViewModel.setThemeMode(it) },
+                                        onToggleFollowSystemColors = { appAppearanceViewModel.setFollowSystemColors(it) },
+                                        onTogglePitchBlackAmoled = { appAppearanceViewModel.setPitchBlackAmoled(it) },
+                                        onSelectColorPalette = { appAppearanceViewModel.selectColorPalette(it) },
+                                        onToggleSupporterBadge = { appAppearanceViewModel.setShowSupporterBadge(it) },
+                                        onFinishWelcomeGuide = {
+                                            appAppearanceViewModel.markOnboardingCompleted()
+                                            currentSettingsSection = SettingsSection.HUB
+                                        },
+                                        onOpenPayPal = {
+                                            try {
+                                                val paypalIntent = Intent(Intent.ACTION_VIEW, Uri.parse(PAYPAL_SUPPORT_URL)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(paypalIntent)
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "Unable to open browser", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                        onLocalBackup = {
+                                            localBackupCreateLauncher.launch("PixelNotes_Backup_${SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())}.zip")
+                                        },
+                                        onLocalRestore = { localBackupPickLauncher.launch(arrayOf("application/zip")) },
                                         onToggleAutoDownloadUpdates = { updateController.setAutoDownloadEnabled(it) },
                                         onCheckForUpdates = { updateController.checkForUpdate(silent = false) },
                                         onOpenUpdateDialog = {
@@ -574,6 +625,7 @@ class MainActivity : ComponentActivity() {
                             coroutineScope.launch { drawerState.close() }
                         },
                         onSettingsSelected = {
+                            currentSettingsSection = SettingsSection.HUB
                             viewModel.currentScreen = 2
                             coroutineScope.launch { drawerState.close() }
                         },

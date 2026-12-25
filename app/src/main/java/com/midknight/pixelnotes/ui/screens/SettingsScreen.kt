@@ -1,38 +1,41 @@
 package com.midknight.pixelnotes.ui.screens
 
+import android.app.Activity
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CleaningServices
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,21 +47,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.data.CustomFont
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.features.appearance.AppAppearanceState
+import com.midknight.pixelnotes.features.appearance.AppColorPalette
+import com.midknight.pixelnotes.features.appearance.ThemeMode
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateSettingsCard
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     viewModel: NotesViewModel,
+    appearanceState: AppAppearanceState = AppAppearanceState(),
     updateState: AppUpdateState = AppUpdateState(),
+    currentSection: SettingsSection = SettingsSection.HUB,
+    onSelectSection: (SettingsSection) -> Unit = {},
+    onNavigateBack: () -> Unit = { viewModel.navigateBack() },
+    onThemeModeSelected: (ThemeMode) -> Unit = {},
+    onToggleFollowSystemColors: (Boolean) -> Unit = {},
+    onTogglePitchBlackAmoled: (Boolean) -> Unit = {},
+    onSelectColorPalette: (AppColorPalette) -> Unit = {},
+    onToggleSupporterBadge: (Boolean) -> Unit = {},
+    onFinishWelcomeGuide: () -> Unit = { onSelectSection(SettingsSection.HUB) },
+    onOpenPayPal: () -> Unit = {},
+    onLocalBackup: () -> Unit = {},
+    onLocalRestore: () -> Unit = {},
     onToggleAutoDownloadUpdates: (Boolean) -> Unit = {},
     onCheckForUpdates: () -> Unit = {},
     onOpenUpdateDialog: () -> Unit = {}
@@ -75,7 +94,7 @@ fun SettingsScreen(
     val syncLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
+        if (result.resultCode == Activity.RESULT_OK) {
             viewModel.backupToCloud(context)
         }
     }
@@ -137,218 +156,344 @@ fun SettingsScreen(
         )
     }
 
+    SettingsContent(
+        currentSection = currentSection,
+        appearanceState = appearanceState,
+        updateState = updateState,
+        supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+        customFonts = customFonts,
+        userEmail = viewModel.userEmail,
+        userName = viewModel.userName,
+        userPhotoUri = viewModel.userPhotoUri,
+        isSyncing = viewModel.isSyncing,
+        isCleaning = isCleaning,
+        onSelectSection = { section ->
+            haptic.click()
+            onSelectSection(section)
+        },
+        onNavigateBack = onNavigateBack,
+        onThemeModeSelected = onThemeModeSelected,
+        onToggleFollowSystemColors = onToggleFollowSystemColors,
+        onTogglePitchBlackAmoled = onTogglePitchBlackAmoled,
+        onSelectColorPalette = onSelectColorPalette,
+        onToggleSupporterBadge = onToggleSupporterBadge,
+        onOpenPayPal = onOpenPayPal,
+        onFinishWelcomeGuide = onFinishWelcomeGuide,
+        onSignIn = { viewModel.signIn(context) },
+        onSignOut = { viewModel.signOut(context) },
+        onBackupToCloud = { viewModel.backupToCloud(context) },
+        onRestoreFromCloud = { viewModel.restoreFromCloudManual(context) },
+        onPurgeCloudData = { viewModel.purgeCloudData(context) },
+        onLocalBackup = onLocalBackup,
+        onLocalRestore = onLocalRestore,
+        onFreeUpSpace = {
+            haptic.click()
+            isCleaning = true
+            viewModel.recoverStorageSpace(context) { message ->
+                isCleaning = false
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        },
+        onInstallFontClick = {
+            haptic.click()
+            fontPickerLauncher.launch("*/*")
+        },
+        onDeleteFont = { font -> viewModel.deleteFont(context, font) },
+        onToggleAutoDownloadUpdates = onToggleAutoDownloadUpdates,
+        onCheckForUpdates = onCheckForUpdates,
+        onOpenUpdateDialog = onOpenUpdateDialog
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsContent(
+    currentSection: SettingsSection,
+    appearanceState: AppAppearanceState,
+    updateState: AppUpdateState,
+    supportsDynamicColor: Boolean,
+    customFonts: List<CustomFont>,
+    userEmail: String?,
+    userName: String?,
+    userPhotoUri: String?,
+    isSyncing: Boolean,
+    isCleaning: Boolean,
+    onSelectSection: (SettingsSection) -> Unit,
+    onNavigateBack: () -> Unit,
+    onThemeModeSelected: (ThemeMode) -> Unit,
+    onToggleFollowSystemColors: (Boolean) -> Unit,
+    onTogglePitchBlackAmoled: (Boolean) -> Unit,
+    onSelectColorPalette: (AppColorPalette) -> Unit,
+    onToggleSupporterBadge: (Boolean) -> Unit,
+    onOpenPayPal: () -> Unit,
+    onFinishWelcomeGuide: () -> Unit,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit,
+    onBackupToCloud: () -> Unit,
+    onRestoreFromCloud: () -> Unit,
+    onPurgeCloudData: () -> Unit,
+    onLocalBackup: () -> Unit,
+    onLocalRestore: () -> Unit,
+    onFreeUpSpace: () -> Unit,
+    onInstallFontClick: () -> Unit,
+    onDeleteFont: (CustomFont) -> Unit,
+    onToggleAutoDownloadUpdates: (Boolean) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onOpenUpdateDialog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (currentSection == SettingsSection.WELCOME_GUIDE) {
+        WelcomeGuideScreen(
+            appearanceState = appearanceState,
+            updateState = updateState,
+            supportsDynamicColor = supportsDynamicColor,
+            userName = userName,
+            userPhotoUri = userPhotoUri,
+            onThemeModeSelected = onThemeModeSelected,
+            onToggleFollowSystemColors = onToggleFollowSystemColors,
+            onTogglePitchBlackAmoled = onTogglePitchBlackAmoled,
+            onSelectColorPalette = onSelectColorPalette,
+            onToggleAutoDownloadUpdates = onToggleAutoDownloadUpdates,
+            onToggleSupporterBadge = onToggleSupporterBadge,
+            onOpenPayPal = onOpenPayPal,
+            onFinish = onFinishWelcomeGuide,
+            modifier = modifier
+        )
+        return
+    }
+
     Scaffold(
+        modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Text(
+                        text = currentSection.title,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = { viewModel.navigateBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
     ) { paddingValues ->
-        LazyColumn(
+        AnimatedContent(
+            targetState = currentSection,
+            transitionSpec = {
+                if (targetState == SettingsSection.HUB) {
+                    (slideInHorizontally { width -> -width / 4 } + fadeIn())
+                        .togetherWith(slideOutHorizontally { width -> width / 3 } + fadeOut())
+                } else {
+                    (slideInHorizontally { width -> width / 3 } + fadeIn())
+                        .togetherWith(slideOutHorizontally { width -> -width / 4 } + fadeOut())
+                }
+            },
+            label = "SettingsSectionTransition",
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                SettingsSectionHeader(title = "App Updates")
-            }
-
-            item {
-                AppUpdateSettingsCard(
-                    state = updateState,
-                    onToggleAutoDownload = onToggleAutoDownloadUpdates,
-                    onCheckForUpdates = onCheckForUpdates,
-                    onOpenUpdateDialog = onOpenUpdateDialog
+                .background(MaterialTheme.colorScheme.background)
+        ) { section ->
+            when (section) {
+                SettingsSection.HUB -> SettingsHubList(
+                    appearanceState = appearanceState,
+                    updateState = updateState,
+                    supportsDynamicColor = supportsDynamicColor,
+                    customFontCount = customFonts.size,
+                    userEmail = userEmail,
+                    onSelectSection = onSelectSection
                 )
-            }
-
-            item {
-                SettingsSectionHeader(title = "Storage")
-            }
-
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                SettingsSection.CLOUD_BACKUP -> CloudBackupSubScreen(
+                    userEmail = userEmail,
+                    userName = userName,
+                    userPhotoUri = userPhotoUri,
+                    showSupporterBadge = appearanceState.showSupporterBadge,
+                    isSyncing = isSyncing,
+                    onSignIn = onSignIn,
+                    onSignOut = onSignOut,
+                    onBackupToCloud = onBackupToCloud,
+                    onRestoreFromCloud = onRestoreFromCloud,
+                    onPurgeCloudData = onPurgeCloudData,
+                    onLocalBackup = onLocalBackup,
+                    onLocalRestore = onLocalRestore
+                )
+                SettingsSection.STORAGE -> StorageSubScreen(
+                    isCleaning = isCleaning,
+                    onFreeUpSpace = onFreeUpSpace
+                )
+                SettingsSection.CUSTOM_FONTS -> CustomFontsSubScreen(
+                    customFonts = customFonts,
+                    onInstallFontClick = onInstallFontClick,
+                    onDeleteFont = onDeleteFont
+                )
+                SettingsSection.PERSONALIZATION -> PersonalizationSubScreen(
+                    appearanceState = appearanceState,
+                    supportsDynamicColor = supportsDynamicColor,
+                    onThemeModeSelected = onThemeModeSelected,
+                    onToggleFollowSystemColors = onToggleFollowSystemColors,
+                    onTogglePitchBlackAmoled = onTogglePitchBlackAmoled,
+                    onSelectColorPalette = onSelectColorPalette
+                )
+                SettingsSection.SUPPORT -> SupportPixelNotesSubScreen(
+                    appearanceState = appearanceState,
+                    userName = userName,
+                    userPhotoUri = userPhotoUri,
+                    onOpenPayPal = onOpenPayPal,
+                    onToggleSupporterBadge = onToggleSupporterBadge
+                )
+                SettingsSection.APP_UPDATES -> LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CleaningServices,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Clean Orphaned Files",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "Deletes unreferenced images, audio clips, and PDFs left over from deleted notes or cancelled imports.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    item {
+                        AppUpdateSettingsCard(
+                            state = updateState,
+                            onToggleAutoDownload = onToggleAutoDownloadUpdates,
+                            onCheckForUpdates = onCheckForUpdates,
+                            onOpenUpdateDialog = onOpenUpdateDialog
                         )
-                        Button(
-                            onClick = {
-                                haptic.click()
-                                isCleaning = true
-                                viewModel.recoverStorageSpace(context) { message ->
-                                    isCleaning = false
-                                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
-                            enabled = !isCleaning
-                        ) {
-                            Icon(Icons.Filled.CleaningServices, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isCleaning) "Cleaning..." else "Free Up Space")
-                        }
                     }
                 }
-            }
-
-            item {
-                SettingsSectionHeader(title = "Typography")
-            }
-
-            item {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FontDownload,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Custom Fonts",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            text = "Import .ttf or .otf typefaces to use inside text boxes on any page.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Button(
-                            onClick = {
-                                haptic.click()
-                                fontPickerLauncher.launch("*/*")
-                            }
-                        ) {
-                            Icon(Icons.Filled.FontDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Install Custom Font")
-                        }
-                    }
-                }
-            }
-
-            if (customFonts.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Installed Fonts",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp)
-                    )
-                }
-                items(customFonts, key = { it.name }) { font ->
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.TextFields,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                                Column {
-                                    Text(
-                                        text = font.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = font.fileName,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { viewModel.deleteFont(context, font) }) {
-                                Icon(
-                                    Icons.Filled.Delete,
-                                    contentDescription = "Delete font ${font.name}",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
+                SettingsSection.WELCOME_GUIDE -> Unit
             }
         }
     }
 }
 
 @Composable
-private fun SettingsSectionHeader(title: String) {
+private fun SettingsHubList(
+    appearanceState: AppAppearanceState,
+    updateState: AppUpdateState,
+    supportsDynamicColor: Boolean,
+    customFontCount: Int,
+    userEmail: String?,
+    onSelectSection: (SettingsSection) -> Unit
+) {
+    val cloudSubtitle = if (userEmail != null) {
+        "Signed in · $userEmail"
+    } else {
+        "Google Drive sync & local ZIP backups"
+    }
+    val fontsSubtitle = when (customFontCount) {
+        0 -> "Built-in fonts only"
+        1 -> "1 installed font"
+        else -> "$customFontCount installed fonts"
+    }
+    val supportSubtitle = if (appearanceState.showSupporterBadge) {
+        "Supporter badge active"
+    } else {
+        "Optional PayPal support"
+    }
+    val updatesSubtitle = when {
+        updateState.isReadyToInstall -> "Update ${updateState.availableUpdate?.version?.display ?: ""} ready to install"
+        updateState.hasUpdate -> "Update ${updateState.availableUpdate?.version?.display ?: ""} available"
+        else -> "Installed version: ${updateState.installedVersion?.display ?: "Unknown"}"
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            SettingsSectionHeader(title = "Workspace")
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.Cloud,
+                title = "Cloud sync & backups",
+                subtitle = cloudSubtitle,
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = { onSelectSection(SettingsSection.CLOUD_BACKUP) }
+            )
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.CleaningServices,
+                title = "Storage management",
+                subtitle = "Clean orphaned media & temp files",
+                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { onSelectSection(SettingsSection.STORAGE) }
+            )
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.FontDownload,
+                title = "Custom fonts",
+                subtitle = fontsSubtitle,
+                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f),
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                onClick = { onSelectSection(SettingsSection.CUSTOM_FONTS) }
+            )
+        }
+
+        item {
+            SettingsSectionHeader(title = "Application", topPadding = 14)
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.Palette,
+                title = "Personalization",
+                subtitle = appearanceState.settingsSummary(supportsDynamicColor),
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = { onSelectSection(SettingsSection.PERSONALIZATION) }
+            )
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Outlined.FavoriteBorder,
+                title = "Support Pixel Notes",
+                subtitle = supportSubtitle,
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                onClick = { onSelectSection(SettingsSection.SUPPORT) }
+            )
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.SystemUpdate,
+                title = "App updates",
+                subtitle = updatesSubtitle,
+                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = { onSelectSection(SettingsSection.APP_UPDATES) }
+            )
+        }
+        item {
+            SettingsHubTile(
+                icon = Icons.Filled.AutoAwesome,
+                title = "Welcome guide",
+                subtitle = "Review the welcome tour and initial setup",
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = { onSelectSection(SettingsSection.WELCOME_GUIDE) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(
+    title: String,
+    topPadding: Int = 6
+) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp)
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = topPadding.dp, bottom = 2.dp)
     )
 }

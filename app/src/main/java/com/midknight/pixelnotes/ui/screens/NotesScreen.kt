@@ -116,6 +116,7 @@ import com.midknight.pixelnotes.ui.components.ExpressiveFAB
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
 import com.midknight.pixelnotes.ui.components.FolderCard
 import com.midknight.pixelnotes.ui.components.NoteCard
+import com.midknight.pixelnotes.ui.components.SupporterAvatar
 import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 import kotlinx.coroutines.delay
@@ -155,6 +156,7 @@ fun NotesScreen(
     onDismissUpdateBanner: () -> Unit = {},
     onRefreshUpdates: () -> Unit = {},
     showNavigationMenuButton: Boolean = true,
+    showSupporterBadge: Boolean = false,
     viewModel: NotesViewModel
 ) {
     val context = LocalContext.current
@@ -407,30 +409,14 @@ fun NotesScreen(
                                 singleLine = true
                             )
 
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                                    .clickable { showProfileDialog = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (userPhotoUri != null) {
-                                    AsyncImage(
-                                        model = userPhotoUri,
-                                        contentDescription = "Account and Sync",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = "Account and Sync",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                            }
+                            SupporterAvatar(
+                                photoUri = userPhotoUri,
+                                showSupporterRing = showSupporterBadge,
+                                size = 40.dp,
+                                contentDescription = "Account and Sync",
+                                gapColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                onClick = { showProfileDialog = true }
+                            )
                         }
                     }
                 }
@@ -966,7 +952,8 @@ fun NotesScreen(
             },
             onPurge = { viewModel.purgeCloudData(context) },
             onLocalBackup = onLocalBackup,
-            onLocalRestore = onLocalRestore
+            onLocalRestore = onLocalRestore,
+            showSupporterBadge = showSupporterBadge
         )
     }
 }
@@ -1025,7 +1012,8 @@ fun ProfileDialog(
     onRestore: () -> Unit,
     onPurge: () -> Unit,
     onLocalBackup: () -> Unit,
-    onLocalRestore: () -> Unit
+    onLocalRestore: () -> Unit,
+    showSupporterBadge: Boolean = false
 ) {
     var localIsRestoring by remember { mutableStateOf(false) }
     var showPurgeConfirm by remember { mutableStateOf(false) }
@@ -1082,29 +1070,13 @@ fun ProfileDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Box(
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (userPhotoUri != null) {
-                        AsyncImage(
-                            model = userPhotoUri,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
+                SupporterAvatar(
+                    photoUri = userPhotoUri,
+                    showSupporterRing = showSupporterBadge,
+                    size = 76.dp,
+                    contentDescription = null,
+                    gapColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
