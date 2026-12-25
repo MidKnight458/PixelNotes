@@ -1,24 +1,36 @@
 package com.midknight.pixelnotes.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.Note
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.data.PageEntity
+import com.midknight.pixelnotes.domain.ImageData
 import com.midknight.pixelnotes.domain.PointData
 import com.midknight.pixelnotes.domain.StrokeData
+import com.midknight.pixelnotes.domain.TextData
 import com.midknight.pixelnotes.features.appearance.NotesViewMode
+import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
 import com.midknight.pixelnotes.ui.components.NoteCard
+import com.midknight.pixelnotes.ui.components.PageThumbnailPreview
 import com.midknight.pixelnotes.ui.components.PagesSidebar
 import com.midknight.pixelnotes.ui.screens.DrawingTopBar
 import com.midknight.pixelnotes.ui.screens.NotesViewModeButton
@@ -193,5 +205,73 @@ class EditorAndHomeViewsUiTest {
         composeRule.onNodeWithText("Compact list").performClick()
         assertEquals(NotesViewMode.COMPACT_LIST, mode)
         composeRule.onNodeWithText("Lecture 04").assertIsDisplayed()
+    }
+
+    @Test
+    fun pageThumbnailPreviewRendersProportionalContentWithoutCrashing() {
+        val page = PageEntity(
+            pageId = 7,
+            noteId = 1,
+            pageNumber = 0,
+            drawingData = listOf(
+                StrokeData(
+                    points = listOf(PointData(120f, 180f), PointData(640f, 720f)),
+                    colorArgb = 0xFF1A73E8.toInt(),
+                    strokeWidth = 10f
+                )
+            ),
+            textData = listOf(
+                TextData(
+                    text = "Heading",
+                    x = 180f,
+                    y = 220f,
+                    colorArgb = 0xFF202124.toInt(),
+                    fontSize = 48f,
+                    fontName = "Default",
+                    maxWidth = 600f
+                )
+            ),
+            imageData = listOf(
+                ImageData(
+                    uri = "internal://sample.jpg",
+                    x = 270f,
+                    y = 380f,
+                    width = 540f,
+                    height = 420f
+                )
+            ),
+            paperStyle = 2
+        )
+
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.size(160.dp, 226.dp)) {
+                    PageThumbnailPreview(
+                        page = page,
+                        modifier = Modifier.size(160.dp, 226.dp),
+                        renderBackgroundImage = false
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun disabledTransparentExpressiveIconButtonRemainsDisabled() {
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                ExpressiveIconButton(
+                    icon = Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = "Undo disabled",
+                    onClick = {},
+                    enabled = false,
+                    containerColor = Color.Transparent
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Undo disabled").assertIsNotEnabled()
     }
 }
