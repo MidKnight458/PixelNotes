@@ -63,8 +63,8 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 - **Home View Switcher:** Switch between **Grid**, **Small grid**, **List** (with live page thumbnails), and **Compact list** views right from the home header, persisted across sessions and account sign-outs.
 - **USI 2.0 Precision & Natural 2-Finger Gestures:** Smooth monotonic pressure curve with lift-spike suppression, hover nib preview, active palm rejection, barrel-button selection, tail eraser width isolation, jitter-proof shape snapping, focal-point-invariant pinch zoom/pan, and smooth zoom-out snap-back.
 - **Compact Phone Editor Capsule:** On portrait phones, the top toolbar matches the floating bottom capsule with quick Undo/Redo, Finger/Stylus toggle, Pages drawer, Insert, and a clean overflow menu.
-- **Floating Audio Notes:** Record lecture audio right inside any page with a live input level bar, clip chips, and an expandable wavy playback player.
-- **In-App Auto-Updater:** Stay up to date with automatic GitHub Releases checks, optional background downloads, progress banners, safe APK verification, and one-tap installation directly from Settings or the home screen.
+- **Voice Notes & Object Linker:** Record with pause/resume, live amplitude bars, discard confirmation, and save/review naming; manage clips in a clean Material 3 `ModalBottomSheet` tray with canvas pins and animated **zoom-in focus** directly onto linked drawings, text, or images.
+- **In-App Auto-Updater:** Stay up to date with automatic GitHub Releases checks, optional background downloads, expressive wavy progress bars, safe APK verification, and one-tap installation directly from Settings or the home screen.
 
 ---
 
@@ -84,7 +84,7 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 Your notes stay stored locally on your device first, so Pixel Notes works reliably anywhere — even without an internet connection.
 
 - **Local Backups (`.zip`):** Export or restore a complete, consistent snapshot of your entire workspace — notes, folders, images, PDFs, and custom fonts — with no account required.
-- **Optional Google Drive Sync:** Sign in with Google to back up your workspace into Google Drive's private App Data space (keeping your regular Drive files clutter-free).
+- **Optional Google Drive + Firebase Realtime Sync:** Sign in with Google to sync notes, folders, strokes, text, and layouts instantly across devices via **Cloud Firestore** (Google Keep–style offline-first live sync), while heavy PDFs, images, audio, and fonts stay deduplicated in Google Drive's private App Data space — keeping full manual `.zip` backups and restores available anytime.
 - **Smart Non-Destructive Merge:** When signing in on a new device, Pixel Notes intelligently merges cloud notes with your local library instead of wiping existing work, while giving you full manual **Backup**, **Restore**, and **Delete Cloud Data** control.
 
 ---
@@ -97,7 +97,7 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v1.9.0`**).
+2. Download the latest `.apk` file (currently **`v2.0.0`**).
 3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
@@ -111,7 +111,7 @@ Pixel Notes is actively evolving. Upcoming focus areas include:
 - **Canvas Layers & Grouping:** User-facing drawing layers and Lasso object grouping.
 - **Handwriting Search & OCR:** Search directly inside handwritten notes.
 - **Ultra-Large Notebook Performance:** Further rendering and PDF background caching optimizations.
-- **Realtime Hybrid Sync (Planned):** Architecture validated in [FIREBASE_DRIVE_REALTIME_SYNC.md](docs/FIREBASE_DRIVE_REALTIME_SYNC.md) pairing Cloud Firestore (`strokeBatches` for live Android + Web sync) with Google Drive (heavy PDFs, images, audio, and fonts).
+- **Realtime Hybrid Sync:** Implemented with Cloud Firestore (`strokeChunks` under 1 MiB + LWW + offline cache) and Google Drive content-addressed assets (see [FIREBASE_DRIVE_REALTIME_SYNC.md](docs/FIREBASE_DRIVE_REALTIME_SYNC.md)).
 
 ---
 
