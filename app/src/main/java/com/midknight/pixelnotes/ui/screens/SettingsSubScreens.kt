@@ -81,6 +81,8 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
+import com.midknight.pixelnotes.features.sync.RealtimeSyncStatus
+import com.midknight.pixelnotes.features.sync.RealtimeSyncUiState
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.SupporterAvatar
 
@@ -718,7 +720,9 @@ fun CloudBackupSubScreen(
     onPurgeCloudData: () -> Unit,
     onLocalBackup: () -> Unit,
     onLocalRestore: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncState: RealtimeSyncUiState = RealtimeSyncUiState(),
+    onSyncNow: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -803,6 +807,52 @@ fun CloudBackupSubScreen(
                         Text("Sign in with Google")
                     }
                 } else {
+                    val syncLabel = when (syncState.status) {
+                        RealtimeSyncStatus.SYNCED -> "Instant sync active"
+                        RealtimeSyncStatus.SYNCING -> "Syncing changes..."
+                        RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
+                        RealtimeSyncStatus.ERROR -> syncState.errorMessage ?: "Sync error"
+                        RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Firebase realtime sync",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = syncLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (syncState.status == RealtimeSyncStatus.ERROR) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(
+                                onClick = { haptic.click(); onSyncNow() },
+                                enabled = syncState.status != RealtimeSyncStatus.SYNCING
+                            ) {
+                                Text("Sync now")
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

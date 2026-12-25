@@ -41,12 +41,42 @@ data class EditorAction(
     val audios: List<com.midknight.pixelnotes.domain.AudioData> = emptyList(), 
     val isAdd: Boolean
 )
+data class PendingRecordedAudio(
+    val filePath: String,
+    val pageIndex: Int,
+    val durationMs: Long,
+    val anchorX: Float,
+    val anchorY: Float,
+    val anchorWidth: Float,
+    val anchorHeight: Float,
+    val linkedObjectId: String?,
+    val linkedObjectType: String?
+)
+
+data class AudioFocusTarget(
+    val pageIndex: Int,
+    val audioId: String,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val nonce: Long = System.nanoTime()
+)
+
 class NotesViewModel(private val dao: NoteDao, private val context: android.content.Context) : ViewModel() {
     val notes = dao.getAllNotesWithPages().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val folders = dao.getAllFolders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val customFonts = dao.getAllCustomFonts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val prefs = context.getSharedPreferences("pixel_notes_prefs", android.content.Context.MODE_PRIVATE)
+    private val hapticManager = com.midknight.pixelnotes.domain.HapticManager(context)
+    private val realtimeSync = com.midknight.pixelnotes.features.sync.FirebaseRealtimeSyncManager(
+        context = context,
+        dao = dao,
+        onRemoteNoteUpdated = { syncId -> handleRemoteNoteUpdated(syncId) }
+    )
+    val syncState = realtimeSync.state
+    private var liveSyncJob: kotlinx.coroutines.Job? = null
 
     var currentFolderFilter by mutableStateOf("All Notes")
     var currentScreen by mutableIntStateOf(0)
@@ -110,11 +140,19 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     private var lastSaveJob: kotlinx.coroutines.Job? = null
     var pendingCameraUri by mutableStateOf<android.net.Uri?>(null)
     var isRecording by mutableStateOf(false)
+    var isRecordingPaused by mutableStateOf(false)
     var recordingDuration by mutableLongStateOf(0L)
     var recordingAmplitude by mutableFloatStateOf(0f)
+    var pendingRecordedAudio by mutableStateOf<PendingRecordedAudio?>(null)
+    var pendingAudioPinPlacementId by mutableStateOf<String?>(null)
+    var pendingAudioFocusRequest by mutableStateOf<AudioFocusTarget?>(null)
+    var focusedAudioHighlightId by mutableStateOf<String?>(null)
     private var mediaRecorder: android.media.MediaRecorder? = null
     private var currentRecordingFile: java.io.File? = null
     private var recordingJob: kotlinx.coroutines.Job? = null
+    private var recordingAccumulatedMs = 0L
+    private var recordingSegmentStartMs = 0L
+    private var activeRecordingAnchor: PendingRecordedAudio? = null
     var isPlaying by mutableStateOf(false)
     var playbackProgress by mutableFloatStateOf(0f)
     var currentAudioDuration by mutableLongStateOf(0L)
@@ -149,6 +187,60 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         if (recentColors.isEmpty()) {
             recentColors.addAll(listOf(Color.Black, Color.Red, Color.Blue))
         }
+
+        val existingEmail = userEmail
+        if (!existingEmail.isNullOrBlank() && realtimeSync.hasActiveSession()) {
+            realtimeSync.startListening(existingEmail)
+        }
+    }
+
+    private fun handleRemoteNoteUpdated(syncId: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+            if (currentScreen == 1 &&
+                !isClosingCurrentSession &&
+                selectedNoteWithPages?.note?.syncId == syncId &&
+                !isRecording &&
+                isSelectionEmpty
+            ) {
+                val refreshed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    dao.getNoteWithPagesBySyncId(syncId)
+                }
+                if (refreshed != null) {
+                    selectedNoteWithPages = refreshed
+                    currentTitle = refreshed.note.title
+                    val pageIdx = activePageIndex
+                    currentPages.clear()
+                    currentPages.addAll(refreshed.pages.sortedBy { it.pageNumber })
+                    activePageIndex = pageIdx.coerceIn(0, (currentPages.size - 1).coerceAtLeast(0))
+                }
+            }
+        }
+    }
+
+    private fun scheduleLiveSync() {
+        if (!realtimeSync.hasActiveSession()) return
+        if (currentScreen != 1 || isClosingCurrentSession || isNoteBlank()) return
+        val sessionId = editorSessionId
+        liveSyncJob?.cancel()
+        liveSyncJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(1800L)
+            if (editorSessionId == sessionId && currentScreen == 1 && !isClosingCurrentSession && !isNoteBlank()) {
+                val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+                saveCurrentNoteToDb(date = date, sessionId = sessionId, pushRealtime = true)
+            }
+        }
+    }
+
+    fun triggerRealtimeSyncNow() {
+        val email = userEmail ?: return
+        if (!realtimeSync.hasActiveSession()) return
+        viewModelScope.launch {
+            if (currentScreen == 1 && !isNoteBlank()) {
+                val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+                saveCurrentNoteToDb(date = date, sessionId = editorSessionId, pushRealtime = false)
+            }
+            realtimeSync.syncAllNow(email)
+        }
     }
 
     fun addToRecentColors(color: Color) {
@@ -176,49 +268,107 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             try {
                 val imagesDir = java.io.File(context.filesDir, "inserted_images")
                 if (!imagesDir.exists()) imagesDir.mkdirs()
-                
-                val sourceUri = android.net.Uri.parse(uri)
-                val fileName = "img_${System.currentTimeMillis()}.jpg"
-                val destFile = java.io.File(imagesDir, fileName)
-                
-                context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                    val originalBitmap = android.graphics.BitmapFactory.decodeStream(input)
-                    if (originalBitmap != null) {
-                        val maxDim = 2048f
-                        val scale = if (originalBitmap.width > maxDim || originalBitmap.height > maxDim) {
-                            maxDim / maxOf(originalBitmap.width, originalBitmap.height).toFloat()
-                        } else 1f
-                        
-                        val finalBitmap = if (scale < 1f) {
-                            android.graphics.Bitmap.createScaledBitmap(
-                                originalBitmap, 
-                                (originalBitmap.width * scale).toInt(), 
-                                (originalBitmap.height * scale).toInt(), 
-                                true
-                            )
-                        } else originalBitmap
 
-                        java.io.FileOutputStream(destFile).use { output ->
-                            finalBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, output)
-                        }
-                        
-                        if (finalBitmap !== originalBitmap) finalBitmap.recycle()
-                        originalBitmap.recycle()
+                val sourceUri = android.net.Uri.parse(uri)
+                val tempRaw = java.io.File(context.cacheDir, "img_raw_${System.nanoTime()}.tmp")
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    java.io.FileOutputStream(tempRaw).use { out -> input.copyTo(out) }
+                }
+
+                val orientation = try {
+                    android.media.ExifInterface(tempRaw.absolutePath).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                } catch (_: Exception) {
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                }
+
+                val decoded = android.graphics.BitmapFactory.decodeFile(tempRaw.absolutePath)
+                tempRaw.delete()
+                if (decoded == null) return@launch
+
+                val matrix = android.graphics.Matrix()
+                when (orientation) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                    android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                        matrix.postRotate(90f)
+                        matrix.postScale(-1f, 1f)
+                    }
+                    android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                        matrix.postRotate(270f)
+                        matrix.postScale(-1f, 1f)
                     }
                 }
-                
-                // Store only the relative internal URI
+
+                val orientedBitmap = if (!matrix.isIdentity) {
+                    val rotated = android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    if (rotated !== decoded) decoded.recycle()
+                    rotated
+                } else {
+                    decoded
+                }
+
+                val maxDim = 2048f
+                val scale = if (orientedBitmap.width > maxDim || orientedBitmap.height > maxDim) {
+                    maxDim / maxOf(orientedBitmap.width, orientedBitmap.height).toFloat()
+                } else {
+                    1f
+                }
+
+                val finalBitmap = if (scale < 1f) {
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(
+                        orientedBitmap,
+                        (orientedBitmap.width * scale).toInt().coerceAtLeast(1),
+                        (orientedBitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                    if (scaled !== orientedBitmap) orientedBitmap.recycle()
+                    scaled
+                } else {
+                    orientedBitmap
+                }
+
+                val hasAlpha = finalBitmap.hasAlpha()
+                val ext = if (hasAlpha) "png" else "jpg"
+                val fileName = "img_${System.currentTimeMillis()}.$ext"
+                val destFile = java.io.File(imagesDir, fileName)
+                java.io.FileOutputStream(destFile).use { output ->
+                    if (hasAlpha) {
+                        finalBitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+                    } else {
+                        finalBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, output)
+                    }
+                }
+
+                val (targetW, targetH) = com.midknight.pixelnotes.domain.computeInsertedImageSize(
+                    pixelWidth = finalBitmap.width,
+                    pixelHeight = finalBitmap.height
+                )
+                finalBitmap.recycle()
+
                 val internalUri = "internal://$fileName"
-                
+                val startX = ((1080f - targetW) / 2f).coerceAtLeast(40f)
+                val startY = 200f
+
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                     if (editorSessionId == targetSessionId && currentScreen == 1 && !isClosingCurrentSession && pageIndex in currentPages.indices) {
                         setTool(DrawingTool.SELECTION)
                         val newImage = com.midknight.pixelnotes.domain.ImageData(
-                            x = 100f, y = 100f, width = 600f, height = 600f, uri = internalUri
+                            x = startX,
+                            y = startY,
+                            width = targetW,
+                            height = targetH,
+                            uri = internalUri
                         )
                         selectedImages.add(newImage)
                         selectionPageIndex = pageIndex
                         activePageIndex = pageIndex
+                        scheduleLiveSync()
                     }
                 }
             } catch (e: Exception) {
@@ -321,6 +471,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             ))
             
             redoStack.clear(); selectedStrokes.clear(); selectedTexts.clear(); selectedImages.clear(); selectionPageIndex = -1
+            scheduleLiveSync()
         }
     }
 
@@ -357,6 +508,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             redoStack.clear()
         }
         selectedStrokes.clear(); selectedTexts.clear(); selectedImages.clear(); selectionPageIndex = -1
+        scheduleLiveSync()
     }
     fun changeSelectionColor(newColorArgb: Int) {
         val coloredStrokes = selectedStrokes.map { it.copy(colorArgb = newColorArgb) }
@@ -524,6 +676,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         currentPages.add(insertIndex, newPage)
         normalizePageNumbers()
         activePageIndex = insertIndex
+        scheduleLiveSync()
     }
 
     fun copyPageAt(index: Int) {
@@ -540,6 +693,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         currentPages.add(insertIndex, pasted)
         normalizePageNumbers()
         activePageIndex = insertIndex
+        scheduleLiveSync()
         return true
     }
 
@@ -552,6 +706,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         currentPages.add(insertIndex, duplicated)
         normalizePageNumbers()
         activePageIndex = insertIndex
+        scheduleLiveSync()
     }
 
     fun clearPageAt(index: Int) {
@@ -574,6 +729,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             imageData = emptyList()
         )
         activePageIndex = index
+        scheduleLiveSync()
     }
 
     fun deletePageAt(index: Int) {
@@ -587,6 +743,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         } else if (activePageIndex > index) {
             activePageIndex -= 1
         }
+        scheduleLiveSync()
     }
 
     fun movePage(fromIndex: Int, toIndex: Int) {
@@ -605,21 +762,24 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         }
         activePageIndex = remapPageIndexForMove(activePageIndex, fromIndex, toIndex)
         normalizePageNumbers()
+        scheduleLiveSync()
     }
 
     fun updatePagePaperStyle(index: Int, style: Int) {
         if (index in currentPages.indices) {
             currentPages[index] = currentPages[index].copy(paperStyle = style)
+            scheduleLiveSync()
         }
     }
 
     fun updatePageCanvasColor(index: Int, color: Int) {
         if (index in currentPages.indices) {
             currentPages[index] = currentPages[index].copy(canvasColor = color)
+            scheduleLiveSync()
         }
     }
 
-    fun updateActivePageBackground(uri: String?) { if (currentPages.isNotEmpty()) currentPages[activePageIndex] = currentPages[activePageIndex].copy(backgroundUri = uri) }
+    fun updateActivePageBackground(uri: String?) { if (currentPages.isNotEmpty()) { currentPages[activePageIndex] = currentPages[activePageIndex].copy(backgroundUri = uri); scheduleLiveSync() } }
     fun updateActivePagePaperStyle(style: Int) { updatePagePaperStyle(activePageIndex, style) }
     fun updateActivePageCanvasColor(color: Int) { updatePageCanvasColor(activePageIndex, color) }
 
@@ -628,8 +788,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         prefs?.edit()?.putFloat("eraser_width", width)?.apply()
     }
 
-    fun addStrokeToPage(pageIndex: Int, stroke: StrokeData) { val page = currentPages[pageIndex]; currentPages[pageIndex] = page.copy(drawingData = page.drawingData + stroke); undoStack.add(EditorAction(pageIndex, strokes = listOf(stroke), isAdd = true)); redoStack.clear(); activePageIndex = pageIndex }
-    fun removeStrokeFromPage(pageIndex: Int, stroke: StrokeData) { val page = currentPages[pageIndex]; currentPages[pageIndex] = page.copy(drawingData = page.drawingData.filter { it !== stroke }); undoStack.add(EditorAction(pageIndex, strokes = listOf(stroke), isAdd = false)); redoStack.clear(); activePageIndex = pageIndex }
+    fun addStrokeToPage(pageIndex: Int, stroke: StrokeData) { val page = currentPages[pageIndex]; currentPages[pageIndex] = page.copy(drawingData = page.drawingData + stroke); undoStack.add(EditorAction(pageIndex, strokes = listOf(stroke), isAdd = true)); redoStack.clear(); activePageIndex = pageIndex; scheduleLiveSync() }
+    fun removeStrokeFromPage(pageIndex: Int, stroke: StrokeData) { val page = currentPages[pageIndex]; currentPages[pageIndex] = page.copy(drawingData = page.drawingData.filter { it !== stroke }); undoStack.add(EditorAction(pageIndex, strokes = listOf(stroke), isAdd = false)); redoStack.clear(); activePageIndex = pageIndex; scheduleLiveSync() }
     fun removeStrokesFromPage(pageIndex: Int, strokesToRemove: List<StrokeData>) {
         if (pageIndex !in currentPages.indices || strokesToRemove.isEmpty()) return
         val page = currentPages[pageIndex]
@@ -637,6 +797,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         undoStack.add(EditorAction(pageIndex, strokes = strokesToRemove, isAdd = false))
         redoStack.clear()
         activePageIndex = pageIndex
+        scheduleLiveSync()
     }
     fun undo() {
         commitSelection()
@@ -668,6 +829,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             audioData = newAudioData
         )
         activePageIndex = action.pageIndex
+        scheduleLiveSync()
     }
 
     fun redo() {
@@ -700,6 +862,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             audioData = newAudioData
         )
         activePageIndex = action.pageIndex
+        scheduleLiveSync()
     }
     fun isNoteBlank(): Boolean {
         if (currentTitle != "New Note" || currentPages.size > 1) return false
@@ -793,8 +956,13 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     fun closeEditing() {
         if (currentScreen != 1 || isClosingCurrentSession) return
         isClosingCurrentSession = true
+        liveSyncJob?.cancel()
         commitSelection()
         cancelRecording()
+        discardPendingAudio()
+        pendingAudioPinPlacementId = null
+        pendingAudioFocusRequest = null
+        focusedAudioHighlightId = null
         stopAudio()
         copiedPage = null
         val sessionId = editorSessionId
@@ -816,7 +984,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                     titleOverride = capturedTitle,
                     isInfiniteOverride = capturedIsInfinite,
                     folderOverride = capturedFolder,
-                    sessionId = sessionId
+                    sessionId = sessionId,
+                    pushRealtime = true
                 )
             }
         }
@@ -827,7 +996,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         lastSaveJob = viewModelScope.launch {
             isSaving = true
             try {
-                saveCurrentNoteToDb(date = date, sessionId = sessionId)
+                saveCurrentNoteToDb(date = date, sessionId = sessionId, pushRealtime = true)
             } finally {
                 isSaving = false
             }
@@ -847,7 +1016,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         titleOverride: String? = null,
         isInfiniteOverride: Boolean? = null,
         folderOverride: String? = null,
-        sessionId: Long = editorSessionId
+        sessionId: Long = editorSessionId,
+        pushRealtime: Boolean = false
     ) {
         saveMutex.withLock {
             commitSelection()
@@ -887,6 +1057,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
             }
 
             val pagesSnapshot = pagesOverride ?: currentPages.toList()
+            var persistedNoteId = 0
 
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val noteId = if (noteToSave.id == 0) {
@@ -902,6 +1073,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                     dao.updateNote(noteToSave)
                     noteToSave.id
                 }
+                persistedNoteId = noteId
 
                 val pagesToPersist = pagesSnapshot.filter { page ->
                     val isModified = page.drawingData.isNotEmpty() ||
@@ -917,6 +1089,13 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 }
 
                 dao.updatePagesAtomic(noteId, pagesToPersist)
+
+                if (pushRealtime && realtimeSync.hasActiveSession()) {
+                    realtimeSync.pushNote(
+                        NoteWithPages(noteToSave.copy(id = persistedNoteId), pagesToPersist),
+                        userEmail
+                    )
+                }
             }
         }
     }
@@ -1063,29 +1242,47 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     fun moveToTrash() {
+        val notesSnapshot = selectedNotes.toList()
+        val foldersSnapshot = selectedFolders.toList()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            selectedNotes.forEach { dao.updateNote(it.note.copy(inTrash = true, updatedAt = System.currentTimeMillis())) }
-            selectedFolders.forEach { dao.trashNotesInFolderCascade(it.path) }
+            notesSnapshot.forEach {
+                val updated = it.note.copy(inTrash = true, updatedAt = System.currentTimeMillis())
+                dao.updateNote(updated)
+                realtimeSync.pushNote(it.copy(note = updated), userEmail)
+            }
+            foldersSnapshot.forEach {
+                dao.trashNotesInFolderCascade(it.path)
+                realtimeSync.pushFolderDeleted(it.path)
+            }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { clearSelection() }
         }
     }
 
     fun restoreFromTrash() {
+        val notesSnapshot = selectedNotes.toList()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            selectedNotes.forEach { dao.updateNote(it.note.copy(inTrash = false, updatedAt = System.currentTimeMillis())) }
+            notesSnapshot.forEach {
+                val updated = it.note.copy(inTrash = false, updatedAt = System.currentTimeMillis())
+                dao.updateNote(updated)
+                realtimeSync.pushNote(it.copy(note = updated), userEmail)
+            }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { clearSelection() }
         }
     }
 
     fun permanentlyDeleteSelected() {
+        val notesSnapshot = selectedNotes.toList()
+        val foldersSnapshot = selectedFolders.toList()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            selectedNotes.forEach { noteWP ->
+            notesSnapshot.forEach { noteWP ->
                 noteWP.pages.forEach { page -> page.backgroundUri?.let { uri -> if (uri.contains("?pdfPage=")) { val path = uri.split("?pdfPage=")[0]; val file = java.io.File(path); if (file.exists()) file.delete() } } }
                 dao.deleteNote(noteWP.note)
                 dao.deletePagesByNoteId(noteWP.note.id)
+                realtimeSync.pushNoteDeleted(noteWP.note.syncId)
             }
-            selectedFolders.forEach { folder ->
+            foldersSnapshot.forEach { folder ->
                 dao.deleteFolderCascade(folder.path)
+                realtimeSync.pushFolderDeleted(folder.path)
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { clearSelection() }
         }
@@ -1095,6 +1292,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         viewModelScope.launch {
             dao.trashNotesInFolderCascade(path)
             dao.deleteFolderCascade(path)
+            realtimeSync.pushFolderDeleted(path)
             if (currentFolderFilter == path || currentFolderFilter.startsWith("$path/")) currentFolderFilter = "All Notes"
         }
     }
@@ -1106,6 +1304,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 noteWP.pages.forEach { page -> page.backgroundUri?.let { uri -> if (uri.contains("?pdfPage=")) { val path = uri.split("?pdfPage=")[0]; val file = java.io.File(path); if (file.exists()) file.delete() } } }
                 dao.deleteNote(noteWP.note)
                 dao.deletePagesByNoteId(noteWP.note.id)
+                realtimeSync.pushNoteDeleted(noteWP.note.syncId)
             }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { showEmptyTrashDialog = false }
         }
@@ -1136,7 +1335,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     fun clickHaptic() {
-        com.midknight.pixelnotes.domain.HapticManager(context).click()
+        hapticManager.click()
     }
     
     fun hydrateNoteWithPages(noteWP: NoteWithPages): NoteWithPages {
@@ -1159,16 +1358,90 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         return noteWP.copy(pages = fullPages)
     }
 
-    fun moveSelectedNotes(newFolder: String) { viewModelScope.launch { selectedNotes.forEach { dao.updateNote(it.note.copy(folder = newFolder)) }; clearSelection() } }
-    fun createFolder(name: String, parentPath: String?) { val path = if (parentPath == null) name else "$parentPath/$name"; viewModelScope.launch { dao.insertFolder(FolderEntity(path = path, name = name, parentPath = parentPath)) } }
-    fun renameFolder(oldPath: String, newName: String) { val parentPath = oldPath.substringBeforeLast('/', ""); val newPath = if (parentPath.isEmpty()) newName else "$parentPath/$newName"; viewModelScope.launch { dao.renameFoldersCascade(oldPath, newPath, newName); dao.renameNotesFolderCascade(oldPath, newPath); if (currentFolderFilter == oldPath || currentFolderFilter.startsWith("$oldPath/")) currentFolderFilter = newPath + currentFolderFilter.removePrefix(oldPath) } }
+    fun moveSelectedNotes(newFolder: String) {
+        val snapshot = selectedNotes.toList()
+        viewModelScope.launch {
+            snapshot.forEach {
+                val updated = it.note.copy(folder = newFolder, updatedAt = System.currentTimeMillis())
+                dao.updateNote(updated)
+                realtimeSync.pushNote(it.copy(note = updated), userEmail)
+            }
+            clearSelection()
+        }
+    }
+    fun createFolder(name: String, parentPath: String?) {
+        val path = if (parentPath == null) name else "$parentPath/$name"
+        val entity = FolderEntity(path = path, name = name, parentPath = parentPath)
+        viewModelScope.launch {
+            dao.insertFolder(entity)
+            realtimeSync.pushFolder(entity)
+        }
+    }
+    fun renameFolder(oldPath: String, newName: String) {
+        val parentPath = oldPath.substringBeforeLast('/', "")
+        val newPath = if (parentPath.isEmpty()) newName else "$parentPath/$newName"
+        viewModelScope.launch {
+            dao.renameFoldersCascade(oldPath, newPath, newName)
+            dao.renameNotesFolderCascade(oldPath, newPath)
+            realtimeSync.pushFolderDeleted(oldPath)
+            realtimeSync.pushFolder(FolderEntity(path = newPath, name = newName, parentPath = parentPath.ifEmpty { null }))
+            if (currentFolderFilter == oldPath || currentFolderFilter.startsWith("$oldPath/")) currentFolderFilter = newPath + currentFolderFilter.removePrefix(oldPath)
+        }
+    }
 
     fun startRecording(context: android.content.Context) {
+        discardPendingAudio()
         val audioDir = java.io.File(context.filesDir, "audio_notes")
         if (!audioDir.exists()) audioDir.mkdirs()
 
+        val anchorBounds = if (!isSelectionEmpty && selectionPageIndex == activePageIndex) {
+            val b = com.midknight.pixelnotes.ui.components.getSelectionBounds(
+                selectedStrokes.toList(),
+                selectedTexts.toList(),
+                selectedImages.toList()
+            )
+            val linkedId = selectedImages.firstOrNull()?.id
+                ?: selectedTexts.firstOrNull()?.id
+                ?: selectedStrokes.firstOrNull()?.id
+            val linkedType = when {
+                selectedImages.isNotEmpty() -> "image"
+                selectedTexts.isNotEmpty() -> "text"
+                selectedStrokes.isNotEmpty() -> "stroke"
+                else -> null
+            }
+            PendingRecordedAudio(
+                filePath = "",
+                pageIndex = activePageIndex,
+                durationMs = 0L,
+                anchorX = b.center.x,
+                anchorY = b.center.y,
+                anchorWidth = b.width,
+                anchorHeight = b.height,
+                linkedObjectId = linkedId,
+                linkedObjectType = linkedType
+            )
+        } else {
+            PendingRecordedAudio(
+                filePath = "",
+                pageIndex = activePageIndex,
+                durationMs = 0L,
+                anchorX = 540f,
+                anchorY = 300f,
+                anchorWidth = 0f,
+                anchorHeight = 0f,
+                linkedObjectId = null,
+                linkedObjectType = null
+            )
+        }
+        activeRecordingAnchor = anchorBounds
+
         val fileName = "audio_${System.currentTimeMillis()}.m4a"
         currentRecordingFile = java.io.File(audioDir, fileName)
+        recordingAccumulatedMs = 0L
+        recordingSegmentStartMs = System.currentTimeMillis()
+        recordingDuration = 0L
+        recordingAmplitude = 0f
+        isRecordingPaused = false
 
         mediaRecorder = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             android.media.MediaRecorder(context)
@@ -1187,24 +1460,59 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 startRecordingTimer()
             } catch (e: Exception) {
                 e.printStackTrace()
+                activeRecordingAnchor = null
+                currentRecordingFile?.delete()
+                currentRecordingFile = null
             }
+        }
+    }
+
+    fun pauseRecording() {
+        if (!isRecording || isRecordingPaused) return
+        try {
+            mediaRecorder?.pause()
+            recordingAccumulatedMs += (System.currentTimeMillis() - recordingSegmentStartMs).coerceAtLeast(0L)
+            recordingDuration = recordingAccumulatedMs
+            recordingAmplitude = 0f
+            isRecordingPaused = true
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun resumeRecording() {
+        if (!isRecording || !isRecordingPaused) return
+        try {
+            mediaRecorder?.resume()
+            recordingSegmentStartMs = System.currentTimeMillis()
+            isRecordingPaused = false
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
     private fun startRecordingTimer() {
+        recordingJob?.cancel()
         recordingJob = viewModelScope.launch {
-            val startTime = System.currentTimeMillis()
             while (isRecording) {
-                recordingDuration = System.currentTimeMillis() - startTime
-                recordingAmplitude = try { mediaRecorder?.maxAmplitude?.toFloat() ?: 0f } catch (e: Exception) { 0f }
-                kotlinx.coroutines.delay(100)
+                if (!isRecordingPaused) {
+                    recordingDuration = recordingAccumulatedMs + (System.currentTimeMillis() - recordingSegmentStartMs).coerceAtLeast(0L)
+                    recordingAmplitude = try { mediaRecorder?.maxAmplitude?.toFloat() ?: 0f } catch (_: Exception) { 0f }
+                }
+                kotlinx.coroutines.delay(90)
             }
         }
     }
 
-    fun stopRecording() {
+    fun finishRecordingToReview() {
         if (!isRecording) return
+        val finalDuration = if (isRecordingPaused) {
+            recordingAccumulatedMs
+        } else {
+            recordingAccumulatedMs + (System.currentTimeMillis() - recordingSegmentStartMs).coerceAtLeast(0L)
+        }
         isRecording = false
+        isRecordingPaused = false
         recordingJob?.cancel()
         try {
             mediaRecorder?.stop()
@@ -1214,30 +1522,152 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         }
         mediaRecorder = null
 
-        currentRecordingFile?.let { file ->
-            val audioData = com.midknight.pixelnotes.domain.AudioData(
-                id = java.util.UUID.randomUUID().toString(),
-                uri = file.absolutePath,
-                x = 50f,
-                y = 50f,
-                durationMs = recordingDuration
-            )
-            addAudioToPage(activePageIndex, audioData)
-        }
+        val file = currentRecordingFile
+        val anchor = activeRecordingAnchor
         currentRecordingFile = null
+        activeRecordingAnchor = null
+        if (file != null && file.exists() && file.length() > 0L) {
+            pendingRecordedAudio = PendingRecordedAudio(
+                filePath = file.absolutePath,
+                pageIndex = anchor?.pageIndex ?: activePageIndex,
+                durationMs = finalDuration.coerceAtLeast(recordingDuration),
+                anchorX = anchor?.anchorX ?: 540f,
+                anchorY = anchor?.anchorY ?: 300f,
+                anchorWidth = anchor?.anchorWidth ?: 0f,
+                anchorHeight = anchor?.anchorHeight ?: 0f,
+                linkedObjectId = anchor?.linkedObjectId,
+                linkedObjectType = anchor?.linkedObjectType
+            )
+        } else {
+            file?.delete()
+        }
+        recordingDuration = 0L
+        recordingAmplitude = 0f
+    }
+
+    fun stopRecording() {
+        finishRecordingToReview()
+    }
+
+    fun commitPendingAudio(title: String, startPinPlacement: Boolean) {
+        val draft = pendingRecordedAudio ?: return
+        pendingRecordedAudio = null
+        val newId = java.util.UUID.randomUUID().toString()
+        val audioData = com.midknight.pixelnotes.domain.AudioData(
+            id = newId,
+            uri = draft.filePath,
+            x = draft.anchorX,
+            y = draft.anchorY,
+            durationMs = draft.durationMs,
+            title = title.trim(),
+            createdAt = System.currentTimeMillis(),
+            anchorWidth = draft.anchorWidth,
+            anchorHeight = draft.anchorHeight,
+            linkedObjectId = if (startPinPlacement) null else draft.linkedObjectId,
+            linkedObjectType = if (startPinPlacement) null else draft.linkedObjectType
+        )
+        addAudioToPage(draft.pageIndex, audioData)
+        if (startPinPlacement) {
+            pendingAudioPinPlacementId = newId
+        }
+        scheduleLiveSync()
+    }
+
+    fun discardPendingAudio() {
+        val draft = pendingRecordedAudio ?: return
+        pendingRecordedAudio = null
+        try {
+            java.io.File(draft.filePath).delete()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun renameAudioNote(pageIndex: Int, audioId: String, newTitle: String) {
+        if (pageIndex !in currentPages.indices) return
+        val page = currentPages[pageIndex]
+        currentPages[pageIndex] = page.copy(
+            audioData = page.audioData.map { audio ->
+                if (audio.id == audioId) audio.copy(title = newTitle.trim()) else audio
+            }
+        )
+        scheduleLiveSync()
+    }
+
+    fun linkAudioToLocation(pageIndex: Int, audioId: String, x: Float, y: Float) {
+        if (pageIndex !in currentPages.indices) return
+        val page = currentPages[pageIndex]
+        val hitImage = page.imageData.firstOrNull { x in it.x..(it.x + it.width) && y in it.y..(it.y + it.height) }
+        val hitText = if (hitImage == null) {
+            page.textData.firstOrNull { x in it.x..(it.x + it.maxWidth) && y in it.y..(it.y + it.fontSize * 3f) }
+        } else {
+            null
+        }
+        currentPages[pageIndex] = page.copy(
+            audioData = page.audioData.map { audio ->
+                if (audio.id == audioId) {
+                    when {
+                        hitImage != null -> audio.copy(
+                            x = hitImage.x + hitImage.width / 2f,
+                            y = hitImage.y + hitImage.height / 2f,
+                            anchorWidth = hitImage.width,
+                            anchorHeight = hitImage.height,
+                            linkedObjectId = hitImage.id,
+                            linkedObjectType = "image"
+                        )
+                        hitText != null -> audio.copy(
+                            x = hitText.x + hitText.maxWidth * 0.4f,
+                            y = hitText.y + hitText.fontSize,
+                            anchorWidth = hitText.maxWidth * 0.8f,
+                            anchorHeight = hitText.fontSize * 2.5f,
+                            linkedObjectId = hitText.id,
+                            linkedObjectType = "text"
+                        )
+                        else -> audio.copy(
+                            x = x,
+                            y = y,
+                            anchorWidth = 220f,
+                            anchorHeight = 220f,
+                            linkedObjectId = null,
+                            linkedObjectType = null
+                        )
+                    }
+                } else {
+                    audio
+                }
+            }
+        )
+        pendingAudioPinPlacementId = null
+        scheduleLiveSync()
+    }
+
+    fun requestFocusOnAudio(pageIndex: Int, audio: com.midknight.pixelnotes.domain.AudioData) {
+        focusedAudioHighlightId = audio.id
+        pendingAudioFocusRequest = AudioFocusTarget(
+            pageIndex = pageIndex,
+            audioId = audio.id,
+            x = audio.x,
+            y = audio.y,
+            width = audio.anchorWidth.coerceAtLeast(180f),
+            height = audio.anchorHeight.coerceAtLeast(180f)
+        )
     }
 
     fun cancelRecording() {
         if (!isRecording) return
         isRecording = false
+        isRecordingPaused = false
         recordingJob?.cancel()
         try {
             mediaRecorder?.stop()
             mediaRecorder?.release()
-        } catch (e: Exception) { e.printStackTrace() }
+        } catch (_: Exception) {
+        }
         mediaRecorder = null
         currentRecordingFile?.delete()
         currentRecordingFile = null
+        activeRecordingAnchor = null
+        recordingDuration = 0L
+        recordingAmplitude = 0f
     }
 
     fun playAudio(uri: String, id: String, pageIndex: Int) {
@@ -1336,6 +1766,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         undoStack.add(EditorAction(pageIndex, audios = listOf(audioToDelete), isAdd = false))
         redoStack.clear()
         if (activeAudioUri == audioToDelete.uri) stopAudio()
+        scheduleLiveSync()
     }
 
     fun updateTextOnPage(pageIndex: Int, oldText: TextData, newText: String, newFontName: String? = null) {
@@ -1356,6 +1787,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         undoStack.add(EditorAction(pageIndex, texts = listOf(oldText), isAdd = false))
         undoStack.add(EditorAction(pageIndex, texts = listOf(updatedText), isAdd = true))
         redoStack.clear()
+        scheduleLiveSync()
     }
 
     private fun addAudioToPage(pageIndex: Int, audio: com.midknight.pixelnotes.domain.AudioData) {
@@ -1369,10 +1801,17 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     fun signIn(context: android.content.Context) {
         viewModelScope.launch {
             try {
+                val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+                val serverClientId = if (resId != 0) {
+                    context.getString(resId).takeIf { it.isNotBlank() }
+                } else {
+                    null
+                } ?: com.midknight.pixelnotes.BuildConfig.GOOGLE_WEB_CLIENT_ID
+
                 val credentialManager = androidx.credentials.CredentialManager.create(context)
                 val googleIdOption = com.google.android.libraries.identity.googleid.GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(com.midknight.pixelnotes.BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                    .setServerClientId(serverClientId)
                     .setAutoSelectEnabled(false)
                     .build()
 
@@ -1391,20 +1830,25 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                     val capturedEmail = googleIdTokenCredential.id
                     val capturedName = googleIdTokenCredential.displayName
                     val capturedPhoto = googleIdTokenCredential.profilePictureUri?.toString()
+                    val idToken = googleIdTokenCredential.idToken
 
                     if (!capturedEmail.isNullOrEmpty()) {
                         userEmail = capturedEmail
                         userName = capturedName
                         userPhotoUri = capturedPhoto
-                        
+
                         prefs.edit()
                             .putString("user_email", userEmail)
                             .putString("user_name", userName)
                             .putString("user_photo", userPhotoUri)
                             .apply()
-                        
-                        // AUTOMATED SYNC ON SIGN IN
-                        performInitialSync(context, capturedEmail)
+
+                        val firebaseResult = realtimeSync.signInWithGoogleIdToken(idToken)
+                        if (firebaseResult.isSuccess) {
+                            realtimeSync.startListening(capturedEmail)
+                        } else {
+                            performInitialSync(context, capturedEmail)
+                        }
                     } else {
                         throw Exception("Google account has no associated email.")
                     }
@@ -1522,8 +1966,15 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                                 val inTrash = cursor.getInt(cursor.getColumnIndexOrThrow("inTrash")) == 1
                                 val isInfinite = cursor.getInt(cursor.getColumnIndexOrThrow("isInfinite")) == 1
                                 val updatedAt = cursor.getLong(cursor.getColumnIndexOrThrow("updatedAt"))
+                                val syncIdIdx = cursor.getColumnIndex("syncId")
+                                val syncId = if (syncIdIdx != -1) {
+                                    cursor.getString(syncIdIdx)?.takeIf { it.isNotBlank() }
+                                        ?: java.util.UUID.randomUUID().toString()
+                                } else {
+                                    java.util.UUID.randomUUID().toString()
+                                }
 
-                                val newNote = Note(title = title, content = content, date = date, folder = folder, inTrash = inTrash, isInfinite = isInfinite, updatedAt = updatedAt)
+                                val newNote = Note(title = title, content = content, date = date, folder = folder, inTrash = inTrash, isInfinite = isInfinite, updatedAt = updatedAt, syncId = syncId)
                                 val newId = dao.insertNote(newNote).toInt()
 
                                 val pageCursor = cloudDb.rawQuery("SELECT * FROM pages WHERE noteId = ?", arrayOf(cloudId.toString()))
@@ -1621,26 +2072,19 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                     com.midknight.pixelnotes.domain.CloudSyncManager(context).backupToDrive(email)
                 }
             }
-            
-            // 1. Clear Memory State
+            liveSyncJob?.cancel()
+            realtimeSync.signOut()
             userEmail = null
             userName = null
             userPhotoUri = null
-            
-            // 2. Clear SharedPreferences and FORCE COMMIT to disk before process dies
             prefs.edit().clear().commit()
-                
-            // 3. Clear Google Credentials Cache
             try {
                 val credentialManager = androidx.credentials.CredentialManager.create(context)
                 credentialManager.clearCredentialState(androidx.credentials.ClearCredentialStateRequest())
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-
-            // 4. Wipe Local Database and Files
             com.midknight.pixelnotes.domain.CloudSyncManager(context).clearLocalData()
-
             isSyncing = false
             restartApp(context, "")
         }
@@ -1986,6 +2430,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     override fun onCleared() {
+        liveSyncJob?.cancel()
+        realtimeSync.stopListening()
         cancelRecording()
         stopAudio()
         super.onCleared()
