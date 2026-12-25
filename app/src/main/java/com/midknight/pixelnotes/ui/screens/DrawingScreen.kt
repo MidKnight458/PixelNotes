@@ -856,13 +856,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
     val backgroundPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        uri?.let {
-            try {
-                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) {
-            }
-            viewModel.updateActivePageBackground(it.toString())
-        }
+        uri?.let { viewModel.setActivePageBackgroundFromUri(it.toString()) }
     }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -1286,8 +1280,14 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                 val parts = uriStr.split("?pdfPage=")
                                                 PdfPageBackground(pdfPath = parts[0], pageIndex = parts[1].toInt())
                                             } else {
+                                                val resolvedBg = if (uriStr.startsWith("internal://")) {
+                                                    val fileName = ZipSecurity.sanitizeFileName(uriStr.removePrefix("internal://"), "bg.jpg")
+                                                    java.io.File(context.filesDir, "inserted_images/$fileName").absolutePath
+                                                } else {
+                                                    uriStr
+                                                }
                                                 AsyncImage(
-                                                    model = uriStr,
+                                                    model = resolvedBg,
                                                     contentDescription = null,
                                                     contentScale = ContentScale.Crop,
                                                     modifier = Modifier.fillMaxSize()

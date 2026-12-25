@@ -2,8 +2,10 @@ package com.midknight.pixelnotes.features.sync
 
 import android.accounts.Account
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccountCredential
+import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
 import com.google.api.client.http.FileContent
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
@@ -15,7 +17,11 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
-class DriveAssetRepository(private val context: Context) {
+class DriveAssetRepository(
+    private val context: Context,
+    private val onAuthRequired: (Intent) -> Unit = {},
+    private val onDriveConnected: () -> Unit = {}
+) {
     private val tag = "DriveAssetRepository"
 
     private fun buildDrive(email: String): Drive {
@@ -44,6 +50,26 @@ class DriveAssetRepository(private val context: Context) {
         kind == "audio" -> "audio/mp4"
         kind == "pdf" -> "application/pdf"
         else -> "application/octet-stream"
+    }
+
+    suspend fun verifyHiddenStorageAccess(email: String): Boolean = withContext(Dispatchers.IO) {
+        if (email.isBlank()) return@withContext false
+        try {
+            val drive = buildDrive(email)
+            drive.files().list()
+                .setSpaces("appDataFolder")
+                .setPageSize(1)
+                .setFields("files(id)")
+                .execute()
+            onDriveConnected()
+            true
+        } catch (e: UserRecoverableAuthIOException) {
+            onAuthRequired(e.intent)
+            false
+        } catch (e: Exception) {
+            Log.w(tag, "Drive hidden storage check failed", e)
+            false
+        }
     }
 
     suspend fun uploadAssetIfMissing(
@@ -76,6 +102,7 @@ class DriveAssetRepository(private val context: Context) {
                 val content = FileContent(mimeType, localFile)
                 drive.files().create(metadata, content).setFields("id").execute()
             }
+            onDriveConnected()
 
             SyncAssetRef(
                 sha256 = sha256,
@@ -84,6 +111,9 @@ class DriveAssetRepository(private val context: Context) {
                 mimeType = mimeType,
                 sizeBytes = localFile.length()
             )
+        } catch (e: UserRecoverableAuthIOException) {
+            onAuthRequired(e.intent)
+            null
         } catch (e: Exception) {
             Log.w(tag, "Asset upload failed for ${localFile.name}", e)
             null
@@ -118,12 +148,16 @@ class DriveAssetRepository(private val context: Context) {
                 .execute()
                 .files
 
-            if (files.isNullOrEmpty()) return@withContext null
+            if (files.isNullOrEmpty()) {
+                onDriveConnected()
+                return@withContext null
+            }
 
             val tempFile = File(context.cacheDir, "dl_${sha256.take(12)}_$safeName")
             FileOutputStream(tempFile).use { out ->
                 drive.files().get(files.first().id).executeMediaAndDownloadTo(out)
             }
+            onDriveConnected()
             if (tempFile.exists() && tempFile.length() > 0L) {
                 tempFile.copyTo(targetFile, overwrite = true)
                 tempFile.delete()
@@ -132,9 +166,40 @@ class DriveAssetRepository(private val context: Context) {
                 tempFile.delete()
                 null
             }
+        } catch (e: UserRecoverableAuthIOException) {
+            onAuthRequired(e.intent)
+            null
         } catch (e: Exception) {
             Log.w(tag, "Asset download failed for $fileName", e)
             null
+        }
+    }
+
+    suspend fun purgeHiddenAssets(email: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (email.isBlank()) return@withContext Result.failure(IllegalArgumentException("Account email is empty"))
+        try {
+            val drive = buildDrive(email)
+            var pageToken: String? = null
+            do {
+                val result = drive.files().list()
+                    .setSpaces("appDataFolder")
+                    .setFields("nextPageToken, files(id, name)")
+                    .setPageSize(100)
+                    .setPageToken(pageToken)
+                    .execute()
+                result.files?.forEach { file ->
+                    drive.files().delete(file.id).execute()
+                }
+                pageToken = result.nextPageToken
+            } while (!pageToken.isNullOrBlank())
+            onDriveConnected()
+            Result.success(Unit)
+        } catch (e: UserRecoverableAuthIOException) {
+            onAuthRequired(e.intent)
+            Result.failure(e)
+        } catch (e: Exception) {
+            Log.w(tag, "Drive purge failed", e)
+            Result.failure(e)
         }
     }
 }

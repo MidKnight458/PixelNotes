@@ -73,7 +73,12 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     private val realtimeSync = com.midknight.pixelnotes.features.sync.FirebaseRealtimeSyncManager(
         context = context,
         dao = dao,
-        onRemoteNoteUpdated = { syncId -> handleRemoteNoteUpdated(syncId) }
+        onRemoteNoteUpdated = { syncId -> handleRemoteNoteUpdated(syncId) },
+        onDriveAuthRequired = { intent ->
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                pendingSyncIntent = intent
+            }
+        }
     )
     val syncState = realtimeSync.state
     private var liveSyncJob: kotlinx.coroutines.Job? = null
@@ -240,6 +245,94 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 saveCurrentNoteToDb(date = date, sessionId = editorSessionId, pushRealtime = false)
             }
             realtimeSync.syncAllNow(email)
+        }
+    }
+
+    fun onDriveConsentGranted() {
+        userEmail?.let { realtimeSync.onDriveConsentGranted(it) }
+    }
+
+    fun requestDriveMediaAuthorization() {
+        val pending = realtimeSync.getPendingDriveConsentIntent()
+        if (pending != null) {
+            pendingSyncIntent = pending
+        } else {
+            userEmail?.let { realtimeSync.probeDriveMediaAccess(it) }
+        }
+    }
+
+    fun setActivePageBackgroundFromUri(uri: String) {
+        val targetSessionId = editorSessionId
+        val targetPageIdx = activePageIndex
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val imagesDir = java.io.File(context.filesDir, "inserted_images")
+                if (!imagesDir.exists()) imagesDir.mkdirs()
+                val sourceUri = android.net.Uri.parse(uri)
+                val tempRaw = java.io.File(context.cacheDir, "bg_raw_${System.nanoTime()}.tmp")
+                context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                    java.io.FileOutputStream(tempRaw).use { out -> input.copyTo(out) }
+                }
+                val orientation = try {
+                    android.media.ExifInterface(tempRaw.absolutePath).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                } catch (_: Exception) {
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                }
+                val decoded = android.graphics.BitmapFactory.decodeFile(tempRaw.absolutePath)
+                tempRaw.delete()
+                if (decoded == null) return@launch
+
+                val matrix = android.graphics.Matrix()
+                when (orientation) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                    android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                }
+                val oriented = if (!matrix.isIdentity) {
+                    val rotated = android.graphics.Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    if (rotated !== decoded) decoded.recycle()
+                    rotated
+                } else {
+                    decoded
+                }
+                val maxDim = 2048f
+                val scale = if (oriented.width > maxDim || oriented.height > maxDim) {
+                    maxDim / maxOf(oriented.width, oriented.height).toFloat()
+                } else {
+                    1f
+                }
+                val finalBitmap = if (scale < 1f) {
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(
+                        oriented,
+                        (oriented.width * scale).toInt().coerceAtLeast(1),
+                        (oriented.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    )
+                    if (scaled !== oriented) oriented.recycle()
+                    scaled
+                } else {
+                    oriented
+                }
+                val fileName = "bg_${System.currentTimeMillis()}.jpg"
+                val destFile = java.io.File(imagesDir, fileName)
+                java.io.FileOutputStream(destFile).use { output ->
+                    finalBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, output)
+                }
+                finalBitmap.recycle()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (editorSessionId == targetSessionId && currentScreen == 1 && !isClosingCurrentSession && targetPageIdx in currentPages.indices) {
+                        currentPages[targetPageIdx] = currentPages[targetPageIdx].copy(backgroundUri = "internal://$fileName")
+                        scheduleLiveSync()
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
     }
 
@@ -1108,14 +1201,21 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 val cursor = context.contentResolver.query(uri, null, null, null, null); cursor?.use { if (it.moveToFirst()) { val name = it.getString(it.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)); if (name.endsWith(".otf", true)) ext = ".otf" } }
                 val fileName = "font_${System.currentTimeMillis()}$ext"; val destFile = java.io.File(fontsDir, fileName)
                 context.contentResolver.openInputStream(uri)?.use { input -> java.io.FileOutputStream(destFile).use { output -> input.copyTo(output) } }
-                dao.insertCustomFont(com.midknight.pixelnotes.data.CustomFont(name = fontName, fileName = fileName))
+                val customFont = com.midknight.pixelnotes.data.CustomFont(name = fontName, fileName = fileName)
+                dao.insertCustomFont(customFont)
+                realtimeSync.pushCustomFont(customFont, userEmail)
             } catch (e: Exception) { e.printStackTrace() }
         }
     }
 
     fun deleteFont(context: android.content.Context, font: com.midknight.pixelnotes.data.CustomFont) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            try { val file = java.io.File(java.io.File(context.filesDir, "custom_fonts"), font.fileName); if (file.exists()) file.delete(); dao.deleteCustomFont(font) } catch (e: Exception) { e.printStackTrace() }
+            try {
+                val file = java.io.File(java.io.File(context.filesDir, "custom_fonts"), font.fileName)
+                if (file.exists()) file.delete()
+                dao.deleteCustomFont(font)
+                realtimeSync.pushCustomFontDeleted(font.name)
+            } catch (e: Exception) { e.printStackTrace() }
         }
     }
 
@@ -1847,7 +1947,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                         if (firebaseResult.isSuccess) {
                             realtimeSync.startListening(capturedEmail)
                         } else {
-                            performInitialSync(context, capturedEmail)
+                            val message = firebaseResult.exceptionOrNull()?.message ?: "Firebase sign-in failed"
+                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                         }
                     } else {
                         throw Exception("Google account has no associated email.")
@@ -2067,10 +2168,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         val email = userEmail
         isSyncing = true
         viewModelScope.launch {
-            if (email != null) {
-                if (notes.value.isNotEmpty()) {
-                    com.midknight.pixelnotes.domain.CloudSyncManager(context).backupToDrive(email)
-                }
+            if (email != null && realtimeSync.hasActiveSession()) {
+                runCatching { realtimeSync.syncAllNow(email) }
             }
             liveSyncJob?.cancel()
             realtimeSync.signOut()
@@ -2163,7 +2262,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         val email = userEmail ?: return
         isSyncing = true
         viewModelScope.launch {
-            val result = com.midknight.pixelnotes.domain.CloudSyncManager(context).purgeAllCloudBackups(email)
+            val result = realtimeSync.purgeAllCloudData(email)
             isSyncing = false
             if (result.isSuccess) {
                 android.widget.Toast.makeText(context, "Cloud data purged successfully", android.widget.Toast.LENGTH_SHORT).show()

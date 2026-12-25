@@ -1,6 +1,7 @@
 package com.midknight.pixelnotes.features.sync
 
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
@@ -13,6 +14,7 @@ import com.google.firebase.firestore.PersistentCacheSettings
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.midknight.pixelnotes.data.Converters
+import com.midknight.pixelnotes.data.CustomFont
 import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.data.Note
 import com.midknight.pixelnotes.data.NoteDao
@@ -38,14 +40,46 @@ import kotlin.coroutines.resumeWithException
 class FirebaseRealtimeSyncManager(
     private val context: Context,
     private val dao: NoteDao,
-    private val onRemoteNoteUpdated: (String) -> Unit = {}
+    private val onRemoteNoteUpdated: (String) -> Unit = {},
+    private val onDriveAuthRequired: (Intent) -> Unit = {}
 ) {
     private val tag = "FirebaseRealtimeSync"
     private val prefs = context.getSharedPreferences("pixel_notes_sync_prefs", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val converters = Converters()
-    private val driveAssets = DriveAssetRepository(context)
+    private var lastDriveConsentIntent: Intent? = null
     private val pendingCounter = AtomicInteger(0)
+
+    private val _state = MutableStateFlow(
+        RealtimeSyncUiState(
+            isConfigured = checkConfigured(),
+            isSignedIn = currentUid() != null
+        )
+    )
+    val state: StateFlow<RealtimeSyncUiState> = _state.asStateFlow()
+
+    private val driveAssets = DriveAssetRepository(
+        context = context,
+        onAuthRequired = { intent ->
+            lastDriveConsentIntent = intent
+            _state.update {
+                it.copy(
+                    driveMediaStatus = DriveMediaStatus.NEEDS_CONSENT,
+                    hasPendingDriveConsent = true
+                )
+            }
+            onDriveAuthRequired(intent)
+        },
+        onDriveConnected = {
+            lastDriveConsentIntent = null
+            _state.update {
+                it.copy(
+                    driveMediaStatus = DriveMediaStatus.CONNECTED,
+                    hasPendingDriveConsent = false
+                )
+            }
+        }
+    )
 
     private val deviceId: String = prefs.getString("device_id", null) ?: run {
         val generated = UUID.randomUUID().toString()
@@ -55,16 +89,11 @@ class FirebaseRealtimeSyncManager(
 
     private var notesListener: ListenerRegistration? = null
     private var foldersListener: ListenerRegistration? = null
+    private var fontsListener: ListenerRegistration? = null
     private var activeEmail: String? = null
     private var firestoreConfigured = false
 
-    private val _state = MutableStateFlow(
-        RealtimeSyncUiState(
-            isConfigured = checkConfigured(),
-            isSignedIn = currentUid() != null
-        )
-    )
-    val state: StateFlow<RealtimeSyncUiState> = _state.asStateFlow()
+    fun getPendingDriveConsentIntent(): Intent? = lastDriveConsentIntent
 
     private fun checkConfigured(): Boolean {
         return try {
@@ -146,7 +175,7 @@ class FirebaseRealtimeSyncManager(
     fun startListening(email: String) {
         val uid = currentUid() ?: return
         val db = firestoreOrNull() ?: return
-        if (activeEmail == email && notesListener != null && foldersListener != null) return
+        if (activeEmail == email && notesListener != null && foldersListener != null && fontsListener != null) return
 
         stopListening()
         activeEmail = email
@@ -159,7 +188,31 @@ class FirebaseRealtimeSyncManager(
             )
         }
 
+        probeDriveMediaAccess(email)
+
         val userDoc = db.collection("users").document(uid)
+
+        fontsListener = userDoc.collection("fonts")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(tag, "Fonts listener error", error)
+                    return@addSnapshotListener
+                }
+                val docs = snapshot?.documents ?: return@addSnapshotListener
+                scope.launch {
+                    applyRemoteFonts(
+                        email = email,
+                        remoteFonts = docs.mapNotNull { doc ->
+                            val name = doc.getString("name") ?: return@mapNotNull null
+                            val fileName = doc.getString("fileName") ?: return@mapNotNull null
+                            val sha256 = doc.getString("sha256") ?: ""
+                            val deleted = doc.getBoolean("deleted") ?: false
+                            val remoteDevice = doc.getString("deviceId")
+                            RemoteFontDoc(name, fileName, sha256, deleted, remoteDevice)
+                        }
+                    )
+                }
+            }
 
         foldersListener = userDoc.collection("folders")
             .addSnapshotListener { snapshot, error ->
@@ -210,23 +263,127 @@ class FirebaseRealtimeSyncManager(
             }
     }
 
+    fun probeDriveMediaAccess(email: String) {
+        if (email.isBlank()) return
+        scope.launch {
+            driveAssets.verifyHiddenStorageAccess(email)
+        }
+    }
+
+    fun onDriveConsentGranted(email: String) {
+        lastDriveConsentIntent = null
+        _state.update {
+            it.copy(
+                driveMediaStatus = DriveMediaStatus.CONNECTED,
+                hasPendingDriveConsent = false
+            )
+        }
+        scope.launch {
+            syncAllNow(email)
+        }
+    }
+
     fun stopListening() {
         notesListener?.remove()
         notesListener = null
         foldersListener?.remove()
         foldersListener = null
+        fontsListener?.remove()
+        fontsListener = null
         activeEmail = null
     }
 
     fun signOut() {
         stopListening()
+        lastDriveConsentIntent = null
         runCatching { authOrNull()?.signOut() }
         _state.update {
             RealtimeSyncUiState(
                 status = RealtimeSyncStatus.OFFLINE_LOCAL,
                 isConfigured = checkConfigured(),
-                isSignedIn = false
+                isSignedIn = false,
+                driveMediaStatus = DriveMediaStatus.UNKNOWN,
+                hasPendingDriveConsent = false
             )
+        }
+    }
+
+    fun pushCustomFont(font: CustomFont, email: String?) {
+        val uid = currentUid() ?: return
+        val db = firestoreOrNull() ?: return
+        val docId = SyncPayloadCodec.computeFolderDocId(font.name)
+        scope.launch {
+            runTrackedOperation {
+                val effectiveEmail = email ?: activeEmail
+                val fontFile = File(File(context.filesDir, "custom_fonts"), font.fileName)
+                val sha256 = if (!effectiveEmail.isNullOrBlank() && fontFile.exists()) {
+                    driveAssets.uploadAssetIfMissing(effectiveEmail, fontFile, "font")?.sha256 ?: ""
+                } else {
+                    ""
+                }
+                val payload = mapOf(
+                    "name" to font.name,
+                    "fileName" to font.fileName,
+                    "sha256" to sha256,
+                    "deleted" to false,
+                    "updatedAt" to System.currentTimeMillis(),
+                    "deviceId" to deviceId
+                )
+                db.collection("users").document(uid).collection("fonts").document(docId)
+                    .set(payload, SetOptions.merge()).awaitResult()
+            }
+        }
+    }
+
+    fun pushCustomFontDeleted(fontName: String) {
+        val uid = currentUid() ?: return
+        val db = firestoreOrNull() ?: return
+        val docId = SyncPayloadCodec.computeFolderDocId(fontName)
+        scope.launch {
+            runTrackedOperation {
+                val payload = mapOf(
+                    "name" to fontName,
+                    "deleted" to true,
+                    "updatedAt" to System.currentTimeMillis(),
+                    "deviceId" to deviceId
+                )
+                db.collection("users").document(uid).collection("fonts").document(docId)
+                    .set(payload, SetOptions.merge()).awaitResult()
+            }
+        }
+    }
+
+    suspend fun purgeAllCloudData(email: String?): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = currentUid()
+        val db = firestoreOrNull()
+        try {
+            if (uid != null && db != null) {
+                val userDoc = db.collection("users").document(uid)
+                val notesSnap = userDoc.collection("notes").get().awaitResult()
+                notesSnap.documents.forEach { noteDoc ->
+                    val pagesSnap = noteDoc.reference.collection("pages").get().awaitResult()
+                    pagesSnap.documents.forEach { pageDoc ->
+                        val chunksSnap = pageDoc.reference.collection("strokeChunks").get().awaitResult()
+                        chunksSnap.documents.forEach { chunkDoc ->
+                            chunkDoc.reference.delete().awaitResult()
+                        }
+                        pageDoc.reference.delete().awaitResult()
+                    }
+                    noteDoc.reference.delete().awaitResult()
+                }
+                val foldersSnap = userDoc.collection("folders").get().awaitResult()
+                foldersSnap.documents.forEach { it.reference.delete().awaitResult() }
+                val fontsSnap = userDoc.collection("fonts").get().awaitResult()
+                fontsSnap.documents.forEach { it.reference.delete().awaitResult() }
+            }
+            val effectiveEmail = email ?: activeEmail
+            if (!effectiveEmail.isNullOrBlank()) {
+                driveAssets.purgeHiddenAssets(effectiveEmail)
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.w(tag, "Cloud purge failed", e)
+            Result.failure(e)
         }
     }
 
@@ -319,6 +476,19 @@ class FirebaseRealtimeSyncManager(
                         }
                     }
                     noteWithPages.pages.forEach { page ->
+                        page.backgroundUri?.let { bgUri ->
+                            if (!bgUri.contains("?pdfPage=") && (bgUri.startsWith("internal://") || bgUri.contains("inserted_images/"))) {
+                                val fileName = extractMediaFileName(bgUri, "inserted_images")
+                                if (fileName != null && !assetRefs.containsKey(fileName)) {
+                                    val file = File(context.filesDir, "inserted_images/$fileName")
+                                    if (file.exists()) {
+                                        driveAssets.uploadAssetIfMissing(effectiveEmail, file, "image")?.let { ref ->
+                                            assetRefs[fileName] = ref.toMap()
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         page.imageData.forEach { img ->
                             val fileName = extractMediaFileName(img.uri, "inserted_images")
                             if (fileName != null && !assetRefs.containsKey(fileName)) {
@@ -440,6 +610,20 @@ class FirebaseRealtimeSyncManager(
             }
             val remoteIds = remoteNotesSnap.documents.map { it.id }.toSet()
             uploadMissingLocalData(remoteIds)
+        }
+    }
+
+    private suspend fun applyRemoteFonts(email: String, remoteFonts: List<RemoteFontDoc>) {
+        remoteFonts.forEach { remote ->
+            if (remote.deviceId == deviceId) return@forEach
+            if (remote.deleted) {
+                dao.deleteCustomFont(CustomFont(name = remote.name, fileName = remote.fileName))
+            } else {
+                if (remote.sha256.isNotBlank() && email.isNotBlank()) {
+                    driveAssets.ensureAssetDownloaded(email, remote.sha256, remote.fileName, "font")
+                }
+                dao.insertCustomFont(CustomFont(name = remote.name, fileName = remote.fileName))
+            }
         }
     }
 
@@ -684,6 +868,14 @@ class FirebaseRealtimeSyncManager(
         val path: String,
         val name: String,
         val parentPath: String?,
+        val deleted: Boolean,
+        val deviceId: String?
+    )
+
+    private data class RemoteFontDoc(
+        val name: String,
+        val fileName: String,
+        val sha256: String,
         val deleted: Boolean,
         val deviceId: String?
     )

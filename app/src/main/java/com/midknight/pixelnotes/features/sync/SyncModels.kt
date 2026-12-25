@@ -8,13 +8,22 @@ enum class RealtimeSyncStatus {
     ERROR
 }
 
+enum class DriveMediaStatus {
+    UNKNOWN,
+    CONNECTED,
+    NEEDS_CONSENT,
+    ERROR
+}
+
 data class RealtimeSyncUiState(
     val status: RealtimeSyncStatus = RealtimeSyncStatus.OFFLINE_LOCAL,
     val lastSyncedAtMs: Long = 0L,
     val pendingOperations: Int = 0,
     val errorMessage: String? = null,
     val isConfigured: Boolean = false,
-    val isSignedIn: Boolean = false
+    val isSignedIn: Boolean = false,
+    val driveMediaStatus: DriveMediaStatus = DriveMediaStatus.UNKNOWN,
+    val hasPendingDriveConsent: Boolean = false
 )
 
 data class SyncAssetRef(

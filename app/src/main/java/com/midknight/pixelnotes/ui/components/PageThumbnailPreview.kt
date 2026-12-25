@@ -59,8 +59,14 @@ fun PageThumbnailPreview(
                 val pageIdx = parts.getOrNull(1)?.toIntOrNull() ?: 0
                 PdfPageBackground(pdfPath = parts[0], pageIndex = pageIdx)
             } else {
+                val resolvedBg = if (uriStr.startsWith("internal://")) {
+                    val fileName = ZipSecurity.sanitizeFileName(uriStr.removePrefix("internal://"), "bg.jpg")
+                    File(context.filesDir, "inserted_images/$fileName").absolutePath
+                } else {
+                    uriStr
+                }
                 AsyncImage(
-                    model = uriStr,
+                    model = resolvedBg,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
