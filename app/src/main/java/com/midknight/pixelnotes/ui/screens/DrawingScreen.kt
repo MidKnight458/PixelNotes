@@ -8,7 +8,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -20,8 +26,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,15 +56,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ContentPasteGo
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
@@ -72,6 +76,7 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -79,18 +84,16 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -110,6 +113,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,27 +121,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
@@ -146,11 +151,15 @@ import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.domain.PdfBitmapCache
 import com.midknight.pixelnotes.domain.TextData
 import com.midknight.pixelnotes.domain.ZipSecurity
+import com.midknight.pixelnotes.domain.computePaginatedPinchTransform
+import com.midknight.pixelnotes.domain.isPalmRejectedByStylus
 import com.midknight.pixelnotes.ui.components.AudioRecordingBar
 import com.midknight.pixelnotes.ui.components.DrawingCanvas
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
 import com.midknight.pixelnotes.ui.components.FloatingAudioPlayer
+import com.midknight.pixelnotes.ui.components.PagesSidebar
+import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 import com.midknight.pixelnotes.ui.viewmodels.DrawingTool
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 import kotlinx.coroutines.Dispatchers
@@ -242,6 +251,556 @@ fun PaperTemplate(style: Int, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+fun DrawingTopBar(
+    title: String,
+    screenWidthDp: Int,
+    isInfiniteCanvas: Boolean,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    fingerDrawingEnabled: Boolean,
+    showPagesPanel: Boolean,
+    showBottomBar: Boolean,
+    activePaperStyle: Int,
+    canvasColors: List<Int>,
+    onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onToggleFingerDrawing: () -> Unit,
+    onTogglePagesPanel: () -> Unit,
+    onResetView: () -> Unit,
+    onToggleBottomBar: () -> Unit,
+    onOpenRenameDialog: () -> Unit,
+    onAddPage: () -> Unit,
+    onImportImage: () -> Unit,
+    onTakePhoto: () -> Unit,
+    onRecordAudio: () -> Unit,
+    onSavePdf: () -> Unit,
+    onSharePdf: () -> Unit,
+    onSavePxNote: () -> Unit,
+    onSharePxNote: () -> Unit,
+    onSelectPaperStyle: (Int) -> Unit,
+    onSelectCanvasColor: (Int) -> Unit,
+    onPickBackgroundImage: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isCompactPhone = screenWidthDp < 600
+    var showInsertMenu by remember { mutableStateOf(false) }
+    var showExportMenu by remember { mutableStateOf(false) }
+    var showPaperMenu by remember { mutableStateOf(false) }
+    var showCanvasColorMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var showCanvasStyleDialog by remember { mutableStateOf(false) }
+
+    val capsuleBorder = BorderStroke(
+        width = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+    )
+    val capsuleColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+
+    if (showCanvasStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showCanvasStyleDialog = false },
+            title = { Text("Page style") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        text = "Paper template",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        listOf("Blank", "Lined", "Grid", "Dots").forEachIndexed { styleIdx, label ->
+                            SegmentedButton(
+                                selected = activePaperStyle == styleIdx,
+                                onClick = { onSelectPaperStyle(styleIdx) },
+                                shape = SegmentedButtonDefaults.itemShape(index = styleIdx, count = 4),
+                                icon = {}
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Canvas color",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        canvasColors.forEach { colorArgb ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (colorArgb == -1) Color.White else Color(colorArgb))
+                                    .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    .clickable {
+                                        onSelectCanvasColor(colorArgb)
+                                        showCanvasStyleDialog = false
+                                    }
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            showCanvasStyleDialog = false
+                            onPickBackgroundImage()
+                        }
+                    ) {
+                        Icon(Icons.Filled.Wallpaper, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Set page background image")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCanvasStyleDialog = false }) { Text("Done") }
+            }
+        )
+    }
+
+    val insertMenu: @Composable () -> Unit = {
+        DropdownMenu(expanded = showInsertMenu, onDismissRequest = { showInsertMenu = false }) {
+            if (!isInfiniteCanvas) {
+                DropdownMenuItem(
+                    text = { Text("Add Page") },
+                    trailingIcon = { Icon(Icons.Filled.InsertPageBreak, contentDescription = null) },
+                    onClick = {
+                        showInsertMenu = false
+                        onAddPage()
+                    }
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("Import Image") },
+                trailingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                onClick = {
+                    showInsertMenu = false
+                    onImportImage()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Take Photo") },
+                trailingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
+                onClick = {
+                    showInsertMenu = false
+                    onTakePhoto()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Record Audio") },
+                trailingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
+                onClick = {
+                    showInsertMenu = false
+                    onRecordAudio()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Rename Note") },
+                trailingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = {
+                    showInsertMenu = false
+                    onOpenRenameDialog()
+                }
+            )
+        }
+    }
+
+    val exportMenu: @Composable () -> Unit = {
+        DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
+            DropdownMenuItem(
+                text = { Text("Save as PDF") },
+                trailingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                onClick = {
+                    showExportMenu = false
+                    onSavePdf()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Share as PDF") },
+                trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                onClick = {
+                    showExportMenu = false
+                    onSharePdf()
+                }
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text("Save as .pxnote") },
+                trailingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+                onClick = {
+                    showExportMenu = false
+                    onSavePxNote()
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Share as .pxnote") },
+                trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                onClick = {
+                    showExportMenu = false
+                    onSharePxNote()
+                }
+            )
+        }
+    }
+
+    if (isCompactPhone) {
+        Surface(
+            modifier = modifier.pointerInput(Unit) {},
+            shape = CircleShape,
+            color = capsuleColor,
+            tonalElevation = 4.dp,
+            shadowElevation = 4.dp,
+            border = capsuleBorder
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                ExpressiveIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tooltip = "Back",
+                    onClick = onBack,
+                    size = 40.dp
+                )
+                CapsuleDivider()
+                ExpressiveIconButton(
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "Undo",
+                    tooltip = "Undo",
+                    onClick = onUndo,
+                    enabled = canUndo,
+                    size = 40.dp
+                )
+                ExpressiveIconButton(
+                    icon = Icons.AutoMirrored.Filled.Redo,
+                    contentDescription = "Redo",
+                    tooltip = "Redo",
+                    onClick = onRedo,
+                    enabled = canRedo,
+                    size = 40.dp
+                )
+                CapsuleDivider()
+                ExpressiveIconButton(
+                    icon = if (fingerDrawingEnabled) Icons.Filled.TouchApp else Icons.Filled.PanTool,
+                    contentDescription = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
+                    tooltip = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
+                    onClick = onToggleFingerDrawing,
+                    selected = fingerDrawingEnabled,
+                    size = 40.dp
+                )
+                if (!isInfiniteCanvas) {
+                    ExpressiveIconButton(
+                        icon = Icons.Filled.Layers,
+                        contentDescription = "Pages",
+                        tooltip = "Pages",
+                        onClick = onTogglePagesPanel,
+                        selected = showPagesPanel,
+                        size = 40.dp
+                    )
+                } else {
+                    ExpressiveIconButton(
+                        icon = Icons.Filled.FilterCenterFocus,
+                        contentDescription = "Reset view",
+                        tooltip = "Reset view",
+                        onClick = onResetView,
+                        size = 40.dp
+                    )
+                }
+                Box {
+                    ExpressiveIconButton(
+                        icon = Icons.Filled.Add,
+                        contentDescription = "Insert",
+                        tooltip = "Insert",
+                        onClick = { showInsertMenu = true },
+                        size = 40.dp
+                    )
+                    insertMenu()
+                }
+                Box {
+                    ExpressiveIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        contentDescription = "More options",
+                        tooltip = "More options",
+                        onClick = { showMoreMenu = true },
+                        size = 40.dp
+                    )
+                    DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Rename: $title", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onOpenRenameDialog()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Page style & background") },
+                            leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                showCanvasStyleDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (showBottomBar) "Hide toolbar" else "Show toolbar") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (showBottomBar) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onToggleBottomBar()
+                            }
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text("Save as PDF") },
+                            leadingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onSavePdf()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share as PDF") },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onSharePdf()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Save as .pxnote") },
+                            leadingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onSavePxNote()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share as .pxnote") },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            onClick = {
+                                showMoreMenu = false
+                                onSharePxNote()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = capsuleColor,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                    border = capsuleBorder
+                ) {
+                    ExpressiveIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tooltip = "Back",
+                        onClick = onBack
+                    )
+                }
+                Surface(
+                    onClick = onOpenRenameDialog,
+                    shape = CircleShape,
+                    color = capsuleColor,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                    border = capsuleBorder
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .widthIn(max = 220.dp)
+                            .padding(horizontal = 16.dp, vertical = 11.dp)
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.pointerInput(Unit) {},
+                shape = CircleShape,
+                color = capsuleColor,
+                tonalElevation = 4.dp,
+                shadowElevation = 4.dp,
+                border = capsuleBorder
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    ExpressiveIconButton(
+                        icon = Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = "Undo",
+                        tooltip = "Undo",
+                        onClick = onUndo,
+                        enabled = canUndo
+                    )
+                    ExpressiveIconButton(
+                        icon = Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = "Redo",
+                        tooltip = "Redo",
+                        onClick = onRedo,
+                        enabled = canRedo
+                    )
+                    CapsuleDivider()
+                    Box {
+                        ExpressiveIconButton(
+                            icon = Icons.Filled.Add,
+                            contentDescription = "Insert",
+                            tooltip = "Insert",
+                            onClick = { showInsertMenu = true }
+                        )
+                        insertMenu()
+                    }
+                    Box {
+                        ExpressiveIconButton(
+                            icon = Icons.Filled.IosShare,
+                            contentDescription = "Export and share",
+                            tooltip = "Export",
+                            onClick = { showExportMenu = true }
+                        )
+                        exportMenu()
+                    }
+                    CapsuleDivider()
+                    if (!isInfiniteCanvas) {
+                        ExpressiveIconButton(
+                            icon = Icons.Filled.Layers,
+                            contentDescription = "Pages",
+                            tooltip = "Pages",
+                            onClick = onTogglePagesPanel,
+                            selected = showPagesPanel
+                        )
+                    }
+                    ExpressiveIconButton(
+                        icon = if (showBottomBar) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                        contentDescription = if (showBottomBar) "Hide toolbar" else "Show toolbar",
+                        tooltip = if (showBottomBar) "Hide toolbar" else "Show toolbar",
+                        onClick = onToggleBottomBar,
+                        selected = !showBottomBar
+                    )
+                    ExpressiveIconButton(
+                        icon = if (fingerDrawingEnabled) Icons.Filled.TouchApp else Icons.Filled.PanTool,
+                        contentDescription = if (fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
+                        tooltip = if (fingerDrawingEnabled) "Finger Drawing: On" else "Stylus Only",
+                        onClick = onToggleFingerDrawing,
+                        selected = fingerDrawingEnabled
+                    )
+                    Box {
+                        val paperIcon = when (activePaperStyle) {
+                            1 -> Icons.Filled.ViewHeadline
+                            2 -> Icons.Filled.GridOn
+                            3 -> Icons.Filled.Grain
+                            else -> Icons.Filled.CheckBoxOutlineBlank
+                        }
+                        ExpressiveIconButton(
+                            icon = paperIcon,
+                            contentDescription = "Paper style",
+                            tooltip = "Paper style",
+                            onClick = { showPaperMenu = true }
+                        )
+                        DropdownMenu(expanded = showPaperMenu, onDismissRequest = { showPaperMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Blank") },
+                                trailingIcon = { Icon(Icons.Filled.CheckBoxOutlineBlank, contentDescription = null) },
+                                onClick = { onSelectPaperStyle(0); showPaperMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Lined") },
+                                trailingIcon = { Icon(Icons.Filled.ViewHeadline, contentDescription = null) },
+                                onClick = { onSelectPaperStyle(1); showPaperMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Grid") },
+                                trailingIcon = { Icon(Icons.Filled.GridOn, contentDescription = null) },
+                                onClick = { onSelectPaperStyle(2); showPaperMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Dotted") },
+                                trailingIcon = { Icon(Icons.Filled.Grain, contentDescription = null) },
+                                onClick = { onSelectPaperStyle(3); showPaperMenu = false }
+                            )
+                        }
+                    }
+                    Box {
+                        ExpressiveIconButton(
+                            icon = Icons.Filled.FormatColorFill,
+                            contentDescription = "Canvas color",
+                            tooltip = "Canvas color",
+                            onClick = { showCanvasColorMenu = true }
+                        )
+                        DropdownMenu(expanded = showCanvasColorMenu, onDismissRequest = { showCanvasColorMenu = false }) {
+                            canvasColors.forEach { colorArgb ->
+                                DropdownMenuItem(
+                                    text = { Text(if (colorArgb == -1) "Default White" else "Solid Color") },
+                                    trailingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(if (colorArgb == -1) Color.White else Color(colorArgb))
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                        )
+                                    },
+                                    onClick = {
+                                        onSelectCanvasColor(colorArgb)
+                                        showCanvasColorMenu = false
+                                    }
+                                )
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            DropdownMenuItem(
+                                text = { Text("Set Page Background") },
+                                trailingIcon = { Icon(Icons.Filled.Wallpaper, contentDescription = null) },
+                                onClick = {
+                                    showCanvasColorMenu = false
+                                    onPickBackgroundImage()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapsuleDivider() {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 2.dp)
+            .width(1.dp)
+            .height(22.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
@@ -250,6 +809,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
     val coroutineScope = rememberCoroutineScope()
     val customFonts by viewModel.customFonts.collectAsState()
     val screenWidth = LocalConfiguration.current.screenWidthDp
+    val isCompactPhone = screenWidth < 600
     val listState = rememberLazyListState()
 
     val backgroundPickerLauncher = rememberLauncherForActivityResult(
@@ -321,10 +881,6 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
     }
 
     var showToolOptions by remember { mutableStateOf(false) }
-    var showExportMenu by remember { mutableStateOf(false) }
-    var showCanvasColorMenu by remember { mutableStateOf(false) }
-    var showPaperMenu by remember { mutableStateOf(false) }
-    var showAddMenu by remember { mutableStateOf(false) }
     var showPagesPanel by remember { mutableStateOf(false) }
     var showBottomBar by remember { mutableStateOf(true) }
     var showContextMenu by remember { mutableStateOf(false) }
@@ -340,6 +896,10 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
     var textEditPageIndex by remember { mutableIntStateOf(-1) }
     var textEditVirtualPos by remember { mutableStateOf(Offset.Zero) }
 
+    var isMultiTouchActive by remember { mutableStateOf(false) }
+    var lastMultiTouchEndTimeMs by remember { mutableLongStateOf(0L) }
+    var lastStylusActiveTimeMs by remember { mutableLongStateOf(0L) }
+
     val canvasColors = listOf(
         -1,
         0xFFFFFFFF.toInt(),
@@ -350,6 +910,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
     )
 
     val activePageAudios = viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.audioData ?: emptyList()
+    val safeStem = ZipSecurity.sanitizeFileName(viewModel.currentTitle, "note")
 
     Scaffold(containerColor = MaterialTheme.colorScheme.surfaceContainer) { paddingValues ->
         BoxWithConstraints(
@@ -359,11 +920,13 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 .clipToBounds(),
             contentAlignment = Alignment.Center
         ) {
-            val maxWidthPx = constraints.maxWidth.toFloat()
             val maxHeightPx = constraints.maxHeight.toFloat()
-            var scale by remember { mutableFloatStateOf(1f) }
-            var offset by remember { mutableStateOf(Offset.Zero) }
-            var pointerCount by remember { mutableIntStateOf(0) }
+            val scaleAnim = remember { Animatable(1f) }
+            val offsetAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+            val currentScale = scaleAnim.value
+            val currentOffset = offsetAnim.value
 
             LaunchedEffect(listState) {
                 snapshotFlow { listState.layoutInfo }.collect { layoutInfo ->
@@ -376,30 +939,15 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
             }
 
-            val onGesture = { centroid: Offset, panChange: Offset, zoomChange: Float ->
-                if (!showPagesPanel) {
-                    val oldScale = scale
-                    scale = (scale * zoomChange).coerceIn(1f, 15f)
-                    val zoomFactor = scale / oldScale
-                    val newOffset = centroid + (offset - centroid) * zoomFactor + panChange
-                    val maxX = (maxWidthPx * (scale - 1f)) / 2f
-                    val maxY = (maxHeightPx * (scale - 1f)) / 2f
-                    var finalOffsetY = newOffset.y
-                    var overflowY = 0f
-                    if (finalOffsetY > maxY) {
-                        overflowY = finalOffsetY - maxY
-                        finalOffsetY = maxY
-                    } else if (finalOffsetY < -maxY) {
-                        overflowY = finalOffsetY + maxY
-                        finalOffsetY = -maxY
+            val resetPaginatedZoom: () -> Unit = {
+                coroutineScope.launch {
+                    launch { scaleAnim.animateTo(1f, PixelNotesMotion.defaultSpatialFloat()) }
+                    launch {
+                        offsetAnim.animateTo(
+                            Offset.Zero,
+                            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                        )
                     }
-                    if (overflowY != 0f) {
-                        coroutineScope.launch { listState.dispatchRawDelta(-overflowY) }
-                    }
-                    offset = Offset(
-                        newOffset.x.coerceIn(if (maxX > 0) -maxX else 0f, if (maxX > 0) maxX else 0f),
-                        finalOffsetY
-                    )
                 }
             }
 
@@ -429,10 +977,20 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             isClipboardEmpty = viewModel.isClipboardEmpty,
                             selectionMode = viewModel.selectionMode,
                             currentColor = viewModel.currentColor,
-                            currentStrokeWidth = if (viewModel.currentTool == DrawingTool.ERASER) viewModel.currentEraserWidth else viewModel.currentStrokeWidth,
+                            currentStrokeWidth = viewModel.currentStrokeWidth,
+                            currentEraserWidth = viewModel.currentEraserWidth,
                             currentTool = viewModel.currentTool,
                             eraserType = viewModel.eraserType,
                             fingerDrawingEnabled = viewModel.fingerDrawingEnabled,
+                            isMultiTouchActive = isMultiTouchActive,
+                            lastMultiTouchEndTimeMs = lastMultiTouchEndTimeMs,
+                            onStylusActivity = { active ->
+                                if (active) lastStylusActiveTimeMs = System.currentTimeMillis()
+                            },
+                            onMultiTouchStateChange = { active ->
+                                isMultiTouchActive = active
+                                if (!active) lastMultiTouchEndTimeMs = System.currentTimeMillis()
+                            },
                             onStrokeAdd = { viewModel.addStrokeToPage(0, it) },
                             onStrokeRemove = { viewModel.removeStrokeFromPage(0, it) },
                             onStrokesRemove = { viewModel.removeStrokesFromPage(0, it) },
@@ -466,259 +1024,234 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
             } else {
                 val density = LocalDensity.current
-                val baseHeightDp = with(density) { (maxHeightPx * 0.92f).toDp() }
+                val baseHeightDp = with(density) { (maxHeightPx * 0.90f).toDp() }
+                val sidebarContent: @Composable () -> Unit = {
+                    PagesSidebar(
+                        pages = viewModel.currentPages,
+                        activePageIndex = viewModel.activePageIndex,
+                        hasCopiedPage = viewModel.hasCopiedPage,
+                        onSelectPage = { index ->
+                            viewModel.activePageIndex = index
+                            coroutineScope.launch { listState.animateScrollToItem(index) }
+                        },
+                        onAddPage = { viewModel.addNewPage() },
+                        onInsertPageBefore = { index -> viewModel.insertPageAt(index) },
+                        onInsertPageAfter = { index -> viewModel.insertPageAt(index + 1) },
+                        onCopyPage = { index ->
+                            viewModel.copyPageAt(index)
+                            Toast.makeText(context, "Page ${index + 1} copied", Toast.LENGTH_SHORT).show()
+                        },
+                        onPastePageAfter = { index ->
+                            if (viewModel.pastePageAfter(index)) {
+                                Toast.makeText(context, "Page pasted", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onDuplicatePage = { index -> viewModel.duplicatePageAt(index) },
+                        onMovePage = { from, to -> viewModel.movePage(from, to) },
+                        onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
+                        onClearPage = { index -> viewModel.clearPageAt(index) },
+                        onDeletePage = { index -> viewModel.deletePageAt(index) },
+                        onCollapse = { showPagesPanel = false }
+                    )
+                }
 
-                Row(modifier = Modifier.fillMaxSize()) {
-                    AnimatedVisibility(
-                        visible = showPagesPanel,
-                        enter = slideInHorizontally(initialOffsetX = { -it }),
-                        exit = slideOutHorizontally(targetOffsetX = { -it })
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxHeight().width(210.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            tonalElevation = 2.dp
-                        ) {
-                            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Pages (${viewModel.currentPages.size})",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    IconButton(onClick = { showPagesPanel = false }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Close pages panel")
-                                    }
-                                }
-                                LazyColumn(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    contentPadding = PaddingValues(bottom = 16.dp)
-                                ) {
-                                    items(viewModel.currentPages.size) { index ->
-                                        val isSelected = viewModel.activePageIndex == index
-                                        val pageItem = viewModel.currentPages[index]
-                                        Card(
-                                            onClick = {
-                                                haptic.click()
-                                                viewModel.activePageIndex = index
-                                                coroutineScope.launch { listState.animateScrollToItem(index) }
-                                            },
-                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f / 1.414f),
-                                            shape = MaterialTheme.shapes.medium,
-                                            border = if (isSelected) {
-                                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                                            } else {
-                                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                            },
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = if (isSelected) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainerLowest
-                                                }
-                                            )
-                                        ) {
-                                            Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(MaterialTheme.shapes.extraSmall)
-                                                        .background(if (pageItem.canvasColor == -1) Color.White else Color(pageItem.canvasColor))
-                                                ) {
-                                                    PaperTemplate(style = pageItem.paperStyle, modifier = Modifier.fillMaxSize().alpha(0.35f))
-                                                }
-                                                Surface(
-                                                    shape = CircleShape,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                    modifier = Modifier.align(Alignment.BottomStart)
-                                                ) {
-                                                    Text(
-                                                        text = "${index + 1}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                                    )
-                                                }
-                                                Column(
-                                                    modifier = Modifier.align(Alignment.TopEnd),
-                                                    horizontalAlignment = Alignment.End
-                                                ) {
-                                                    IconButton(
-                                                        onClick = { viewModel.deletePageAt(index) },
-                                                        enabled = viewModel.currentPages.size > 1,
-                                                        modifier = Modifier.size(28.dp)
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.Delete,
-                                                            contentDescription = "Delete page ${index + 1}",
-                                                            modifier = Modifier.size(16.dp),
-                                                            tint = if (viewModel.currentPages.size > 1) {
-                                                                MaterialTheme.colorScheme.error
-                                                            } else {
-                                                                MaterialTheme.colorScheme.outlineVariant
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        if (!isCompactPhone) {
+                            AnimatedVisibility(
+                                visible = showPagesPanel,
+                                enter = slideInHorizontally(initialOffsetX = { -it }),
+                                exit = slideOutHorizontally(targetOffsetX = { -it })
+                            ) {
+                                sidebarContent()
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .onSizeChanged { viewportSize = it }
+                                .pointerInput(showPagesPanel) {
+                                    if (showPagesPanel) return@pointerInput
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val initial = awaitPointerEvent(PointerEventPass.Initial)
+                                            val touches = initial.changes.filter { it.pressed && it.type == PointerType.Touch }
+                                            if (touches.size >= 2) {
+                                                isMultiTouchActive = true
+                                                var prevCount = touches.size
+                                                var stillDown = true
+                                                try {
+                                                    while (stillDown) {
+                                                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                                        val currentTouches = ev.changes.filter { it.pressed && it.type == PointerType.Touch }
+                                                        val touchCount = currentTouches.size
+                                                        if (touchCount >= 2 && prevCount >= 2 && viewportSize.width > 0 && viewportSize.height > 0) {
+                                                            val zoomChange = ev.calculateZoom()
+                                                            val panChange = ev.calculatePan()
+                                                            val centroid = ev.calculateCentroid(useCurrent = false)
+                                                            val result = computePaginatedPinchTransform(
+                                                                currentScale = scaleAnim.value,
+                                                                currentOffset = offsetAnim.value,
+                                                                zoomChange = zoomChange,
+                                                                panChange = panChange,
+                                                                centroid = centroid,
+                                                                viewportSize = Size(
+                                                                    viewportSize.width.toFloat(),
+                                                                    viewportSize.height.toFloat()
+                                                                )
+                                                            )
+                                                            coroutineScope.launch {
+                                                                scaleAnim.snapTo(result.scale)
+                                                                offsetAnim.snapTo(result.offset)
+                                                                if (result.verticalScrollDelta != 0f) {
+                                                                    listState.dispatchRawDelta(result.verticalScrollDelta)
+                                                                }
                                                             }
-                                                        )
-                                                    }
-                                                    if (index > 0) {
-                                                        IconButton(
-                                                            onClick = { viewModel.movePage(index, index - 1) },
-                                                            modifier = Modifier.size(28.dp)
-                                                        ) {
-                                                            Icon(
-                                                                Icons.Default.ArrowUpward,
-                                                                contentDescription = "Move page up",
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
+                                                            ev.changes.forEach { it.consume() }
+                                                        } else if (touchCount >= 2) {
+                                                            ev.changes.forEach { it.consume() }
                                                         }
+                                                        prevCount = touchCount
+                                                        stillDown = ev.changes.any { it.pressed && it.type == PointerType.Touch }
                                                     }
-                                                    if (index < viewModel.currentPages.lastIndex) {
-                                                        IconButton(
-                                                            onClick = { viewModel.movePage(index, index + 1) },
-                                                            modifier = Modifier.size(28.dp)
-                                                        ) {
-                                                            Icon(
-                                                                Icons.Default.ArrowDownward,
-                                                                contentDescription = "Move page down",
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
+                                                } finally {
+                                                    lastMultiTouchEndTimeMs = System.currentTimeMillis()
+                                                    isMultiTouchActive = false
+                                                    if (scaleAnim.value < 1.04f) {
+                                                        resetPaginatedZoom()
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                    item {
-                                        FilledTonalButton(
-                                            onClick = { viewModel.addNewPage() },
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                                        ) {
-                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Add Page")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val allowSingleFingerScroll = !viewModel.fingerDrawingEnabled &&
+                                currentScale <= 1.02f &&
+                                !isMultiTouchActive &&
+                                !isPalmRejectedByStylus(System.currentTimeMillis(), lastStylusActiveTimeMs)
+
+                            LazyColumn(
+                                state = listState,
+                                userScrollEnabled = allowSingleFingerScroll,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(
+                                        scaleX = currentScale,
+                                        scaleY = currentScale,
+                                        translationX = currentOffset.x,
+                                        translationY = currentOffset.y
+                                    ),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                contentPadding = PaddingValues(top = 84.dp, bottom = 140.dp),
+                                verticalArrangement = Arrangement.spacedBy(24.dp)
+                            ) {
+                                items(viewModel.currentPages.size) { index ->
+                                    val page = viewModel.currentPages[index]
+                                    Box(
+                                        modifier = Modifier
+                                            .height(baseHeightDp)
+                                            .aspectRatio(1f / 1.414f)
+                                            .shadow(6.dp)
+                                            .background(if (page.canvasColor == -1) Color.White else Color(page.canvasColor))
+                                    ) {
+                                        PaperTemplate(style = page.paperStyle, modifier = Modifier.fillMaxSize())
+                                        page.backgroundUri?.let { uriStr ->
+                                            if (uriStr.contains("?pdfPage=")) {
+                                                val parts = uriStr.split("?pdfPage=")
+                                                PdfPageBackground(pdfPath = parts[0], pageIndex = parts[1].toInt())
+                                            } else {
+                                                AsyncImage(
+                                                    model = uriStr,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            }
                                         }
+                                        DrawingCanvas(
+                                            pageIndex = index,
+                                            isInfiniteCanvas = false,
+                                            cameraResetTrigger = viewModel.cameraResetTrigger,
+                                            cameraPan = viewModel.cameraPan,
+                                            cameraZoom = viewModel.cameraZoom,
+                                            strokes = page.drawingData,
+                                            selectedStrokes = if (viewModel.selectionPageIndex == index) viewModel.selectedStrokes else emptyList(),
+                                            texts = page.textData,
+                                            selectedTexts = if (viewModel.selectionPageIndex == index) viewModel.selectedTexts else emptyList(),
+                                            images = page.imageData,
+                                            selectedImages = if (viewModel.selectionPageIndex == index) viewModel.selectedImages else emptyList(),
+                                            customFonts = customFonts,
+                                            isSelectionActiveOnPage = viewModel.selectionPageIndex == index,
+                                            isClipboardEmpty = viewModel.isClipboardEmpty,
+                                            selectionMode = viewModel.selectionMode,
+                                            currentColor = viewModel.currentColor,
+                                            currentStrokeWidth = viewModel.currentStrokeWidth,
+                                            currentEraserWidth = viewModel.currentEraserWidth,
+                                            currentTool = viewModel.currentTool,
+                                            eraserType = viewModel.eraserType,
+                                            fingerDrawingEnabled = viewModel.fingerDrawingEnabled,
+                                            isMultiTouchActive = isMultiTouchActive,
+                                            lastMultiTouchEndTimeMs = lastMultiTouchEndTimeMs,
+                                            onStylusActivity = { active ->
+                                                if (active) lastStylusActiveTimeMs = System.currentTimeMillis()
+                                            },
+                                            onStrokeAdd = { viewModel.addStrokeToPage(index, it) },
+                                            onStrokeRemove = { viewModel.removeStrokeFromPage(index, it) },
+                                            onStrokesRemove = { viewModel.removeStrokesFromPage(index, it) },
+                                            onTextToolTap = { x, y ->
+                                                textEditPageIndex = index
+                                                editingTextData = null
+                                                currentTextInput = ""
+                                                selectedFontName = viewModel.currentFontName
+                                                isTextEditing = true
+                                                textEditVirtualPos = Offset(x, y)
+                                            },
+                                            onTextEdit = { textData ->
+                                                textEditPageIndex = index
+                                                editingTextData = textData
+                                                currentTextInput = textData.text
+                                                selectedFontName = textData.fontName
+                                                isTextEditing = true
+                                            },
+                                            onProcessSelection = { points -> viewModel.processSelection(index, points) },
+                                            onMoveSelection = { dx, dy -> viewModel.moveSelection(dx, dy) },
+                                            onScaleSelection = { s, px, py -> viewModel.scaleSelection(s, px, py) },
+                                            onCommitSelection = { viewModel.commitSelection() },
+                                            onSelectionLongPress = { showContextMenu = true },
+                                            onCameraChange = { _, _ -> },
+                                            modifier = Modifier.fillMaxSize()
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        pointerCount = event.changes.count { it.pressed && it.type == PointerType.Touch }
-                                        if (event.changes.all { !it.pressed }) {
-                                            pointerCount = 0
-                                            break
-                                        }
-                                    }
-                                }
-                            }
-                            .pointerInput(Unit) {
-                                detectTransformGestures { centroid, pan, zoom, _ ->
-                                    if (pointerCount >= 2) {
-                                        onGesture(centroid - Offset(maxWidthPx / 2f, maxHeightPx / 2f), pan, zoom)
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LazyColumn(
-                            state = listState,
-                            userScrollEnabled = scale == 1f && pointerCount == 1,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer(
-                                    scaleX = scale,
-                                    scaleY = scale,
-                                    translationX = offset.x,
-                                    translationY = offset.y
-                                ),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            contentPadding = PaddingValues(top = 84.dp, bottom = 140.dp),
-                            verticalArrangement = Arrangement.spacedBy(28.dp)
+                    if (isCompactPhone) {
+                        AnimatedVisibility(
+                            visible = showPagesPanel,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier.zIndex(9f)
                         ) {
-                            items(viewModel.currentPages.size) { index ->
-                                val page = viewModel.currentPages[index]
-                                Box(
-                                    modifier = Modifier
-                                        .height(baseHeightDp)
-                                        .aspectRatio(1f / 1.414f)
-                                        .shadow(6.dp)
-                                        .background(if (page.canvasColor == -1) Color.White else Color(page.canvasColor))
-                                ) {
-                                    PaperTemplate(style = page.paperStyle, modifier = Modifier.fillMaxSize())
-                                    page.backgroundUri?.let { uriStr ->
-                                        if (uriStr.contains("?pdfPage=")) {
-                                            val parts = uriStr.split("?pdfPage=")
-                                            PdfPageBackground(pdfPath = parts[0], pageIndex = parts[1].toInt())
-                                        } else {
-                                            AsyncImage(
-                                                model = uriStr,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        }
-                                    }
-                                    DrawingCanvas(
-                                        pageIndex = index,
-                                        isInfiniteCanvas = false,
-                                        cameraResetTrigger = viewModel.cameraResetTrigger,
-                                        cameraPan = viewModel.cameraPan,
-                                        cameraZoom = viewModel.cameraZoom,
-                                        strokes = page.drawingData,
-                                        selectedStrokes = if (viewModel.selectionPageIndex == index) viewModel.selectedStrokes else emptyList(),
-                                        texts = page.textData,
-                                        selectedTexts = if (viewModel.selectionPageIndex == index) viewModel.selectedTexts else emptyList(),
-                                        images = page.imageData,
-                                        selectedImages = if (viewModel.selectionPageIndex == index) viewModel.selectedImages else emptyList(),
-                                        customFonts = customFonts,
-                                        isSelectionActiveOnPage = viewModel.selectionPageIndex == index,
-                                        isClipboardEmpty = viewModel.isClipboardEmpty,
-                                        selectionMode = viewModel.selectionMode,
-                                        currentColor = viewModel.currentColor,
-                                        currentStrokeWidth = if (viewModel.currentTool == DrawingTool.ERASER) viewModel.currentEraserWidth else viewModel.currentStrokeWidth,
-                                        currentTool = viewModel.currentTool,
-                                        eraserType = viewModel.eraserType,
-                                        fingerDrawingEnabled = viewModel.fingerDrawingEnabled,
-                                        onStrokeAdd = { viewModel.addStrokeToPage(index, it) },
-                                        onStrokeRemove = { viewModel.removeStrokeFromPage(index, it) },
-                                        onStrokesRemove = { viewModel.removeStrokesFromPage(index, it) },
-                                        onTextToolTap = { x, y ->
-                                            textEditPageIndex = index
-                                            editingTextData = null
-                                            currentTextInput = ""
-                                            selectedFontName = viewModel.currentFontName
-                                            isTextEditing = true
-                                            textEditVirtualPos = Offset(x, y)
-                                        },
-                                        onTextEdit = { textData ->
-                                            textEditPageIndex = index
-                                            editingTextData = textData
-                                            currentTextInput = textData.text
-                                            selectedFontName = textData.fontName
-                                            isTextEditing = true
-                                        },
-                                        onProcessSelection = { points -> viewModel.processSelection(index, points) },
-                                        onMoveSelection = { dx, dy -> viewModel.moveSelection(dx, dy) },
-                                        onScaleSelection = { s, px, py -> viewModel.scaleSelection(s, px, py) },
-                                        onCommitSelection = { viewModel.commitSelection() },
-                                        onSelectionLongPress = { showContextMenu = true },
-                                        onCameraChange = { _, _ -> },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f))
+                                    .clickable { showPagesPanel = false }
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = showPagesPanel,
+                            enter = slideInHorizontally(initialOffsetX = { -it }),
+                            exit = slideOutHorizontally(targetOffsetX = { -it }),
+                            modifier = Modifier.zIndex(10f)
+                        ) {
+                            sidebarContent()
                         }
                     }
                 }
@@ -729,327 +1262,93 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(top = 12.dp, start = 12.dp, end = 12.dp)
-                    .align(Alignment.TopCenter),
+                    .align(Alignment.TopCenter)
+                    .zIndex(8f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExpressiveIconButton(
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tooltip = "Back",
-                            onClick = onBack,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-                        )
-                        if (screenWidth >= 540) {
-                            Surface(
-                                onClick = {
-                                    renameNoteInput = viewModel.currentTitle
-                                    showRenameNoteDialog = true
-                                },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-                            ) {
-                                Text(
-                                    text = viewModel.currentTitle,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.widthIn(max = 180.dp).padding(horizontal = 14.dp, vertical = 10.dp)
-                                )
+                DrawingTopBar(
+                    title = viewModel.currentTitle,
+                    screenWidthDp = screenWidth,
+                    isInfiniteCanvas = viewModel.isCurrentNoteInfinite,
+                    canUndo = viewModel.canUndo,
+                    canRedo = viewModel.canRedo,
+                    fingerDrawingEnabled = viewModel.fingerDrawingEnabled,
+                    showPagesPanel = showPagesPanel,
+                    showBottomBar = showBottomBar,
+                    activePaperStyle = viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.paperStyle ?: 0,
+                    canvasColors = canvasColors,
+                    onBack = onBack,
+                    onUndo = { viewModel.undo() },
+                    onRedo = { viewModel.redo() },
+                    onToggleFingerDrawing = { viewModel.fingerDrawingEnabled = !viewModel.fingerDrawingEnabled },
+                    onTogglePagesPanel = { showPagesPanel = !showPagesPanel },
+                    onResetView = { viewModel.cameraResetTrigger++ },
+                    onToggleBottomBar = { showBottomBar = !showBottomBar },
+                    onOpenRenameDialog = {
+                        renameNoteInput = viewModel.currentTitle
+                        showRenameNoteDialog = true
+                    },
+                    onAddPage = { viewModel.addNewPage() },
+                    onImportImage = {
+                        imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onTakePhoto = {
+                        val uri = viewModel.createImageUri(context)
+                        if (uri != null) {
+                            viewModel.pendingCameraUri = uri
+                            cameraLauncher.launch(uri)
+                        }
+                    },
+                    onRecordAudio = { startAudioRecording() },
+                    onSavePdf = { pdfExportLauncher.launch("$safeStem.pdf") },
+                    onSharePdf = {
+                        viewModel.shareCurrentNoteAsPdf(context) { intent ->
+                            if (intent != null) {
+                                context.startActivity(Intent.createChooser(intent, "Share PDF"))
+                            } else {
+                                Toast.makeText(context, "Unable to share PDF", Toast.LENGTH_SHORT).show()
                             }
                         }
+                    },
+                    onSavePxNote = { pxNoteExportLauncher.launch("$safeStem.pxnote") },
+                    onSharePxNote = {
+                        viewModel.shareCurrentNoteAsPxNote(context) { intent ->
+                            if (intent != null) {
+                                context.startActivity(Intent.createChooser(intent, "Share .pxnote"))
+                            } else {
+                                Toast.makeText(context, "Unable to share .pxnote", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onSelectPaperStyle = { viewModel.updateActivePagePaperStyle(it) },
+                    onSelectCanvasColor = { viewModel.updateActivePageCanvasColor(it) },
+                    onPickBackgroundImage = {
+                        backgroundPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }
+                )
 
-                    val topBarScrollState = rememberScrollState()
+                val displayZoom = if (viewModel.isCurrentNoteInfinite) viewModel.cameraZoom else currentScale
+                AnimatedVisibility(visible = abs(displayZoom - 1f) > 0.03f) {
                     Surface(
+                        onClick = {
+                            haptic.click()
+                            if (viewModel.isCurrentNoteInfinite) {
+                                viewModel.cameraResetTrigger++
+                            } else {
+                                resetPaginatedZoom()
+                            }
+                        },
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
                         tonalElevation = 2.dp
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ExpressiveIconButton(
-                                icon = Icons.AutoMirrored.Filled.Undo,
-                                contentDescription = "Undo",
-                                tooltip = "Undo",
-                                onClick = { viewModel.undo() },
-                                enabled = viewModel.canUndo
-                            )
-                            ExpressiveIconButton(
-                                icon = Icons.AutoMirrored.Filled.Redo,
-                                contentDescription = "Redo",
-                                tooltip = "Redo",
-                                onClick = { viewModel.redo() },
-                                enabled = viewModel.canRedo
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(24.dp)
-                                    .background(MaterialTheme.colorScheme.outlineVariant)
-                            )
-                            Box {
-                                ExpressiveIconButton(
-                                    icon = Icons.Filled.Add,
-                                    contentDescription = "Insert",
-                                    tooltip = "Insert",
-                                    onClick = { showAddMenu = true }
-                                )
-                                DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
-                                    if (!viewModel.isCurrentNoteInfinite) {
-                                        DropdownMenuItem(
-                                            text = { Text("Add Page") },
-                                            trailingIcon = { Icon(Icons.Filled.InsertPageBreak, contentDescription = null) },
-                                            onClick = {
-                                                viewModel.addNewPage()
-                                                showAddMenu = false
-                                            }
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Import Image") },
-                                        trailingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            imagePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Take Photo") },
-                                        trailingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            val uri = viewModel.createImageUri(context)
-                                            if (uri != null) {
-                                                viewModel.pendingCameraUri = uri
-                                                cameraLauncher.launch(uri)
-                                            }
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Record Audio") },
-                                        trailingIcon = { Icon(Icons.Filled.Mic, contentDescription = null) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            startAudioRecording()
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Rename Note") },
-                                        trailingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                        onClick = {
-                                            showAddMenu = false
-                                            renameNoteInput = viewModel.currentTitle
-                                            showRenameNoteDialog = true
-                                        }
-                                    )
-                                }
-                            }
-                            Box {
-                                ExpressiveIconButton(
-                                    icon = Icons.Filled.IosShare,
-                                    contentDescription = "Export and share",
-                                    tooltip = "Export",
-                                    onClick = { showExportMenu = true }
-                                )
-                                DropdownMenu(expanded = showExportMenu, onDismissRequest = { showExportMenu = false }) {
-                                    val safeStem = ZipSecurity.sanitizeFileName(viewModel.currentTitle, "note")
-                                    DropdownMenuItem(
-                                        text = { Text("Save as PDF") },
-                                        trailingIcon = { Icon(Icons.Filled.PictureAsPdf, contentDescription = null) },
-                                        onClick = {
-                                            showExportMenu = false
-                                            pdfExportLauncher.launch("$safeStem.pdf")
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Share as PDF") },
-                                        trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                        onClick = {
-                                            showExportMenu = false
-                                            viewModel.shareCurrentNoteAsPdf(context) { intent ->
-                                                if (intent != null) {
-                                                    context.startActivity(Intent.createChooser(intent, "Share PDF"))
-                                                } else {
-                                                    Toast.makeText(context, "Unable to share PDF", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        }
-                                    )
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("Save as .pxnote") },
-                                        trailingIcon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
-                                        onClick = {
-                                            showExportMenu = false
-                                            pxNoteExportLauncher.launch("$safeStem.pxnote")
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Share as .pxnote") },
-                                        trailingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                        onClick = {
-                                            showExportMenu = false
-                                            viewModel.shareCurrentNoteAsPxNote(context) { intent ->
-                                                if (intent != null) {
-                                                    context.startActivity(Intent.createChooser(intent, "Share .pxnote"))
-                                                } else {
-                                                    Toast.makeText(context, "Unable to share .pxnote", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(24.dp)
-                                    .background(MaterialTheme.colorScheme.outlineVariant)
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .widthIn(max = (screenWidth.dp / 2.6f))
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                    .drawWithContent {
-                                        drawContent()
-                                        val leftStrength = (topBarScrollState.value.toFloat() / 64f).coerceIn(0f, 1f)
-                                        val rightStrength = ((topBarScrollState.maxValue - topBarScrollState.value).toFloat() / 64f).coerceIn(0f, 1f)
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                0f to Color.Black.copy(alpha = 1f - leftStrength),
-                                                0.2f to Color.Black,
-                                                startX = 0f,
-                                                endX = size.width
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                0.8f to Color.Black,
-                                                1f to Color.Black.copy(alpha = 1f - rightStrength),
-                                                startX = 0f,
-                                                endX = size.width
-                                            ),
-                                            blendMode = BlendMode.DstIn
-                                        )
-                                    },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.horizontalScroll(topBarScrollState),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (!viewModel.isCurrentNoteInfinite) {
-                                        ExpressiveIconButton(
-                                            icon = Icons.Filled.Layers,
-                                            contentDescription = "Pages",
-                                            tooltip = "Pages",
-                                            onClick = { showPagesPanel = !showPagesPanel },
-                                            selected = showPagesPanel
-                                        )
-                                    }
-                                    ExpressiveIconButton(
-                                        icon = if (showBottomBar) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                                        contentDescription = if (showBottomBar) "Hide toolbar" else "Show toolbar",
-                                        tooltip = if (showBottomBar) "Hide toolbar" else "Show toolbar",
-                                        onClick = { showBottomBar = !showBottomBar },
-                                        selected = !showBottomBar
-                                    )
-                                    ExpressiveIconButton(
-                                        icon = if (viewModel.fingerDrawingEnabled) Icons.Filled.TouchApp else Icons.Filled.PanTool,
-                                        contentDescription = if (viewModel.fingerDrawingEnabled) "Finger drawing on" else "Stylus only",
-                                        tooltip = if (viewModel.fingerDrawingEnabled) "Finger Drawing: On" else "Stylus Only",
-                                        onClick = { viewModel.fingerDrawingEnabled = !viewModel.fingerDrawingEnabled },
-                                        selected = viewModel.fingerDrawingEnabled
-                                    )
-                                    Box {
-                                        val paperIcon = when (viewModel.currentPages.getOrNull(viewModel.activePageIndex)?.paperStyle ?: 0) {
-                                            1 -> Icons.Filled.ViewHeadline
-                                            2 -> Icons.Filled.GridOn
-                                            3 -> Icons.Filled.Grain
-                                            else -> Icons.Filled.CheckBoxOutlineBlank
-                                        }
-                                        ExpressiveIconButton(
-                                            icon = paperIcon,
-                                            contentDescription = "Paper style",
-                                            tooltip = "Paper style",
-                                            onClick = { showPaperMenu = true }
-                                        )
-                                        DropdownMenu(expanded = showPaperMenu, onDismissRequest = { showPaperMenu = false }) {
-                                            DropdownMenuItem(
-                                                text = { Text("Blank") },
-                                                trailingIcon = { Icon(Icons.Filled.CheckBoxOutlineBlank, contentDescription = null) },
-                                                onClick = { viewModel.updateActivePagePaperStyle(0); showPaperMenu = false }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Lined") },
-                                                trailingIcon = { Icon(Icons.Filled.ViewHeadline, contentDescription = null) },
-                                                onClick = { viewModel.updateActivePagePaperStyle(1); showPaperMenu = false }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Grid") },
-                                                trailingIcon = { Icon(Icons.Filled.GridOn, contentDescription = null) },
-                                                onClick = { viewModel.updateActivePagePaperStyle(2); showPaperMenu = false }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Dotted") },
-                                                trailingIcon = { Icon(Icons.Filled.Grain, contentDescription = null) },
-                                                onClick = { viewModel.updateActivePagePaperStyle(3); showPaperMenu = false }
-                                            )
-                                        }
-                                    }
-                                    Box {
-                                        ExpressiveIconButton(
-                                            icon = Icons.Filled.FormatColorFill,
-                                            contentDescription = "Canvas color",
-                                            tooltip = "Canvas color",
-                                            onClick = { showCanvasColorMenu = true }
-                                        )
-                                        DropdownMenu(expanded = showCanvasColorMenu, onDismissRequest = { showCanvasColorMenu = false }) {
-                                            canvasColors.forEach { colorArgb ->
-                                                DropdownMenuItem(
-                                                    text = { Text(if (colorArgb == -1) "Default White" else "Solid Color") },
-                                                    trailingIcon = {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(22.dp)
-                                                                .clip(CircleShape)
-                                                                .background(if (colorArgb == -1) Color.White else Color(colorArgb))
-                                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        viewModel.updateActivePageCanvasColor(colorArgb)
-                                                        showCanvasColorMenu = false
-                                                    }
-                                                )
-                                            }
-                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                            DropdownMenuItem(
-                                                text = { Text("Set Page Background") },
-                                                trailingIcon = { Icon(Icons.Filled.Wallpaper, contentDescription = null) },
-                                                onClick = {
-                                                    showCanvasColorMenu = false
-                                                    backgroundPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Text(
+                            text = "${(displayZoom * 100).toInt()}% · Reset",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
                     }
                 }
 
@@ -1105,6 +1404,38 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 viewModel.pasteSelection(viewModel.activePageIndex)
                                 showContextMenu = false
                             }
+                        )
+                    }
+                }
+            }
+
+            if (!showBottomBar) {
+                Surface(
+                    onClick = { showBottomBar = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 22.dp)
+                        .zIndex(6f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "Show tools",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -1336,6 +1667,10 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
                             tonalElevation = 4.dp,
                             shadowElevation = 4.dp,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                            ),
                             modifier = Modifier.pointerInput(Unit) {}
                         ) {
                             Row(
@@ -1368,12 +1703,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                         }
                                     )
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .height(24.dp)
-                                        .background(MaterialTheme.colorScheme.outlineVariant)
-                                )
+                                CapsuleDivider()
                                 ExpressiveIconButton(
                                     icon = Icons.Filled.Mic,
                                     contentDescription = if (viewModel.isRecording) "Stop recording" else "Record audio",
@@ -1395,7 +1725,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
             }
 
-            if (viewModel.isCurrentNoteInfinite) {
+            if (viewModel.isCurrentNoteInfinite && !isCompactPhone) {
                 ExpressiveIconButton(
                     icon = Icons.Default.FilterCenterFocus,
                     contentDescription = "Reset View",
