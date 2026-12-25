@@ -74,7 +74,8 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 - **Redesigned Settings Hub & Welcome Guide:** Organized 2-level Settings (`Workspace` and `Application`) with live summaries, a dedicated **Personalization** screen with live preview, and a replayable 4-step **Welcome guide**.
 - **Optional Support & Supporter Ring:** Keep Pixel Notes free with optional PayPal support and a toggleable Google One–style glowing blue gradient supporter ring around your profile avatar.
 - **Fluid Motion:** Morphing polygon buttons, smooth predictive back gestures, and sleek translucent floating toolbars.
-- **Precision Haptics:** Subtle, tuned tactile cues as you snap shapes, adjust sliders, multi-select cards, or complete backups.
+- **Refreshed Google-Style Brand Icon & Rounded Icons:** Fluid-gradient adaptive app icon with Android 13+ monochrome themed icon support, paired with unified **Material 3 Expressive Rounded** iconography across every screen.
+- **Precision Haptics:** Hardened `HapticManager` wired across buttons, menus, sliders, dialogs, multi-select cards, and backup actions.
 
 ---
 
@@ -96,7 +97,7 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v1.8.0`**).
+2. Download the latest `.apk` file (currently **`v1.9.0`**).
 3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
@@ -110,6 +111,7 @@ Pixel Notes is actively evolving. Upcoming focus areas include:
 - **Canvas Layers & Grouping:** User-facing drawing layers and Lasso object grouping.
 - **Handwriting Search & OCR:** Search directly inside handwritten notes.
 - **Ultra-Large Notebook Performance:** Further rendering and PDF background caching optimizations.
+- **Realtime Hybrid Sync (Planned):** Architecture validated in [FIREBASE_DRIVE_REALTIME_SYNC.md](docs/FIREBASE_DRIVE_REALTIME_SYNC.md) pairing Cloud Firestore (`strokeBatches` for live Android + Web sync) with Google Drive (heavy PDFs, images, audio, and fonts).
 
 ---
 
