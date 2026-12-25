@@ -21,7 +21,8 @@ data class Note(
     val isInfinite: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
     val pdfPath: String? = null,
-    val pdfPageCount: Int = 0
+    val pdfPageCount: Int = 0,
+    val syncId: String = java.util.UUID.randomUUID().toString()
 )
 
 @Entity(tableName = "pages")

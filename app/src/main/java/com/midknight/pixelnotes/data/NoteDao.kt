@@ -45,8 +45,18 @@ abstract class NoteDao {
         pages.chunked(100).forEach { insertPages(it) }
     }
 
+    @Query("SELECT * FROM notes WHERE syncId = :syncId LIMIT 1")
+    abstract suspend fun getNoteBySyncId(syncId: String): Note?
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE syncId = :syncId LIMIT 1")
+    abstract suspend fun getNoteWithPagesBySyncId(syncId: String): NoteWithPages?
+
     @Query("SELECT * FROM folders ORDER BY path ASC")
     abstract fun getAllFolders(): Flow<List<FolderEntity>>
+
+    @Query("SELECT * FROM folders ORDER BY path ASC")
+    abstract suspend fun getAllFoldersSync(): List<FolderEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insertFolder(folder: FolderEntity): Long

@@ -9,15 +9,20 @@ import com.midknight.pixelnotes.domain.StrokeData
 import com.midknight.pixelnotes.domain.TextData
 
 class Converters {
-    private val gson = Gson()
+    companion object {
+        private val gson = Gson()
+        private val strokeListType = object : TypeToken<List<StrokeData>>() {}.type
+        private val textListType = object : TypeToken<List<TextData>>() {}.type
+        private val imageListType = object : TypeToken<List<ImageData>>() {}.type
+        private val audioListType = object : TypeToken<List<AudioData>>() {}.type
+    }
 
     @TypeConverter
     fun fromStrokeList(value: List<StrokeData>): String = gson.toJson(value)
 
     @TypeConverter
     fun toStrokeList(value: String): List<StrokeData> {
-        val type = object : TypeToken<List<StrokeData>>() {}.type
-        return gson.fromJson(value, type) ?: emptyList()
+        return gson.fromJson(value, strokeListType) ?: emptyList()
     }
 
     @TypeConverter
@@ -25,8 +30,7 @@ class Converters {
 
     @TypeConverter
     fun toTextList(value: String): List<TextData> {
-        val type = object : TypeToken<List<TextData>>() {}.type
-        return gson.fromJson(value, type) ?: emptyList()
+        return gson.fromJson(value, textListType) ?: emptyList()
     }
 
     @TypeConverter
@@ -34,8 +38,7 @@ class Converters {
 
     @TypeConverter
     fun toImageList(value: String): List<ImageData> {
-        val type = object : TypeToken<List<ImageData>>() {}.type
-        return gson.fromJson(value, type) ?: emptyList()
+        return gson.fromJson(value, imageListType) ?: emptyList()
     }
 
     @TypeConverter
@@ -43,7 +46,6 @@ class Converters {
 
     @TypeConverter
     fun toAudioList(value: String): List<AudioData> {
-        val type = object : TypeToken<List<AudioData>>() {}.type
-        return gson.fromJson(value, type) ?: emptyList()
+        return gson.fromJson(value, audioListType) ?: emptyList()
     }
 }

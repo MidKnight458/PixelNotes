@@ -13,7 +13,8 @@ data class StrokeData(
     val strokeWidth: Float,
     val isEraser: Boolean = false,
     val isHighlighter: Boolean = false,
-    val shapeType: Int = 0
+    val shapeType: Int = 0,
+    val id: String = java.util.UUID.randomUUID().toString()
 ) {
     @Transient
     private var memoizedPath: Path? = null
@@ -223,4 +224,62 @@ fun isPointInRect(point: PointData, p1: PointData, p2: PointData): Boolean {
     val minY = minOf(p1.y, p2.y)
     val maxY = maxOf(p1.y, p2.y)
     return point.x in minX..maxX && point.y in minY..maxY
+}
+
+class LivePressureStrokeBuilder(
+    private val strokeWidth: Float
+) {
+    val path: Path = Path()
+    private var lastPoint: PointData? = null
+    private var lastRadius: Float = 0f
+    private var hasSegment: Boolean = false
+
+    fun reset(startPoint: PointData) {
+        path.reset()
+        val r = (strokeWidth * mapStylusPressure(startPoint.p)) / 2f
+        path.addOval(Rect(startPoint.x - r, startPoint.y - r, startPoint.x + r, startPoint.y + r))
+        lastPoint = startPoint
+        lastRadius = r
+        hasSegment = false
+    }
+
+    fun append(point: PointData): Boolean {
+        val prev = lastPoint ?: run {
+            reset(point)
+            return true
+        }
+        val dx = point.x - prev.x
+        val dy = point.y - prev.y
+        val dist = hypot(dx, dy)
+        val minStep = maxOf(0.8f, strokeWidth * 0.12f)
+        if (dist < minStep) return false
+
+        val r = (strokeWidth * mapStylusPressure(point.p)) / 2f
+        val nx = -dy / dist
+        val ny = dx / dist
+
+        val quad = Path().apply {
+            moveTo(prev.x + nx * lastRadius, prev.y + ny * lastRadius)
+            lineTo(point.x + nx * r, point.y + ny * r)
+            lineTo(point.x - nx * r, point.y - ny * r)
+            lineTo(prev.x - nx * lastRadius, prev.y - ny * lastRadius)
+            close()
+        }
+        path.addPath(quad)
+        path.addOval(Rect(point.x - r, point.y - r, point.x + r, point.y + r))
+        lastPoint = point
+        lastRadius = r
+        hasSegment = true
+        return true
+    }
+
+    fun clear() {
+        path.reset()
+        lastPoint = null
+        lastRadius = 0f
+        hasSegment = false
+    }
+
+    fun isNotEmpty(): Boolean = lastPoint != null
+    fun hasSegments(): Boolean = hasSegment
 }
