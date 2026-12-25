@@ -156,9 +156,6 @@ import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
 
 @Composable
@@ -749,10 +746,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             icon = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tooltip = "Back",
-                            onClick = {
-                                viewModel.saveCurrentNote(SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date()))
-                                onBack()
-                            },
+                            onClick = onBack,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
                         )
                         if (screenWidth >= 540) {

@@ -25,6 +25,8 @@ import com.midknight.pixelnotes.domain.isPointInRect
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,6 +101,11 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
 
     var isSaving by mutableStateOf(false)
     var isImportingPdf by mutableStateOf(false)
+    private val saveMutex = Mutex()
+    private var editorSessionId = 0L
+    private val sessionSavedNoteIds = mutableMapOf<Long, Int>()
+    private var isClosingCurrentSession = false
+    private var lastSaveJob: kotlinx.coroutines.Job? = null
     var pendingCameraUri by mutableStateOf<android.net.Uri?>(null)
     var isRecording by mutableStateOf(false)
     var recordingDuration by mutableLongStateOf(0L)
@@ -162,6 +169,7 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     fun addFloatingImageToPage(pageIndex: Int, uri: String) {
+        val targetSessionId = editorSessionId
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val imagesDir = java.io.File(context.filesDir, "inserted_images")
@@ -201,13 +209,15 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                 val internalUri = "internal://$fileName"
                 
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    setTool(DrawingTool.SELECTION)
-                    val newImage = com.midknight.pixelnotes.domain.ImageData(
-                        x = 100f, y = 100f, width = 600f, height = 600f, uri = internalUri
-                    )
-                    selectedImages.add(newImage)
-                    selectionPageIndex = pageIndex
-                    activePageIndex = pageIndex
+                    if (editorSessionId == targetSessionId && currentScreen == 1 && !isClosingCurrentSession && pageIndex in currentPages.indices) {
+                        setTool(DrawingTool.SELECTION)
+                        val newImage = com.midknight.pixelnotes.domain.ImageData(
+                            x = 100f, y = 100f, width = 600f, height = 600f, uri = internalUri
+                        )
+                        selectedImages.add(newImage)
+                        selectionPageIndex = pageIndex
+                        activePageIndex = pageIndex
+                    }
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -552,6 +562,11 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     fun openNoteForEditing(noteWP: NoteWithPages?, isInfinite: Boolean = false) {
+        editorSessionId += 1L
+        isClosingCurrentSession = false
+        if (noteWP != null && noteWP.note.id > 0) {
+            sessionSavedNoteIds[editorSessionId] = noteWP.note.id
+        }
         selectedNoteWithPages = noteWP; undoStack.clear(); redoStack.clear(); currentColor = Color.Black; currentStrokeWidth = 8f; currentEraserWidth = 20f; currentTextSize = 40f; currentFontName = "Default"; setTool(DrawingTool.PEN); currentPages.clear()
         isCurrentNoteInfinite = noteWP?.note?.isInfinite ?: isInfinite
         cameraResetTrigger++
@@ -593,42 +608,53 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
     }
 
     fun closeEditing() {
+        if (currentScreen != 1 || isClosingCurrentSession) return
+        isClosingCurrentSession = true
         commitSelection()
         cancelRecording()
         stopAudio()
-        if (!isNoteBlank()) {
-            val date = SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date())
-            val capturedNote = selectedNoteWithPages?.note
-            val capturedPages = currentPages.toList()
-            val capturedTitle = currentTitle
-            val capturedIsInfinite = isCurrentNoteInfinite
-            val capturedFolder = capturedNote?.folder ?: if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter
-            
-            viewModelScope.launch {
+        val sessionId = editorSessionId
+        val shouldSave = !isNoteBlank()
+        val date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date())
+        val capturedNote = selectedNoteWithPages?.note
+        val capturedPages = currentPages.toList()
+        val capturedTitle = currentTitle
+        val capturedIsInfinite = isCurrentNoteInfinite
+        val capturedFolder = capturedNote?.folder ?: if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter
+        selectedNoteWithPages = null
+        currentScreen = 0
+        if (shouldSave) {
+            lastSaveJob = viewModelScope.launch {
                 saveCurrentNoteToDb(
                     date = date,
                     noteOverride = capturedNote,
                     pagesOverride = capturedPages,
                     titleOverride = capturedTitle,
                     isInfiniteOverride = capturedIsInfinite,
-                    folderOverride = capturedFolder
+                    folderOverride = capturedFolder,
+                    sessionId = sessionId
                 )
             }
         }
-        selectedNoteWithPages = null
-        currentScreen = 0
     }
 
     fun saveCurrentNote(date: String) {
-        viewModelScope.launch {
+        val sessionId = editorSessionId
+        lastSaveJob = viewModelScope.launch {
             isSaving = true
             try {
-                saveCurrentNoteToDb(date)
+                saveCurrentNoteToDb(date = date, sessionId = sessionId)
             } finally {
                 isSaving = false
             }
         }
     }
+
+    internal suspend fun awaitPendingSave() {
+        lastSaveJob?.join()
+    }
+
+    internal fun hasActiveSaveJob(): Boolean = lastSaveJob?.isActive == true
 
     private suspend fun saveCurrentNoteToDb(
         date: String,
@@ -636,61 +662,78 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         pagesOverride: List<PageEntity>? = null,
         titleOverride: String? = null,
         isInfiniteOverride: Boolean? = null,
-        folderOverride: String? = null
+        folderOverride: String? = null,
+        sessionId: Long = editorSessionId
     ) {
-        commitSelection()
-        val timestamp = System.currentTimeMillis()
-        val noteToSave = (noteOverride ?: selectedNoteWithPages?.note)?.copy(
-            title = titleOverride ?: currentTitle,
-            date = date,
-            folder = folderOverride ?: (selectedNoteWithPages?.note?.folder ?: if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter),
-            isInfinite = isInfiniteOverride ?: isCurrentNoteInfinite,
-            updatedAt = timestamp,
-            pdfPageCount = if (noteOverride == null && selectedNoteWithPages?.note?.pdfPath != null) currentPages.size else (noteOverride?.pdfPageCount ?: (selectedNoteWithPages?.note?.pdfPageCount ?: 0))
-        ) ?: Note(
-            title = titleOverride ?: currentTitle,
-            content = "",
-            date = date,
-            folder = folderOverride ?: if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter,
-            isInfinite = isInfiniteOverride ?: isCurrentNoteInfinite,
-            updatedAt = timestamp
-        )
-        
-        val pagesSnapshot = pagesOverride ?: currentPages.toList()
-
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val noteId = if (noteToSave.id == 0) {
-                val newId = dao.insertNote(noteToSave).toInt()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    if (currentScreen == 1) {
-                        selectedNoteWithPages = NoteWithPages(noteToSave.copy(id = newId), pagesSnapshot)
+        saveMutex.withLock {
+            commitSelection()
+            val timestamp = System.currentTimeMillis()
+            val existingId = (noteOverride?.id ?: selectedNoteWithPages?.note?.id ?: 0)
+                .takeIf { it > 0 }
+                ?: sessionSavedNoteIds[sessionId]
+                ?: 0
+            val baseNote = noteOverride ?: selectedNoteWithPages?.note
+            val resolvedFolder = folderOverride
+                ?: baseNote?.folder
+                ?: if (currentFolderFilter == "All Notes" || currentFolderFilter == "Trash") "General" else currentFolderFilter
+            val noteToSave = if (baseNote != null) {
+                baseNote.copy(
+                    id = existingId,
+                    title = titleOverride ?: currentTitle,
+                    date = date,
+                    folder = resolvedFolder,
+                    isInfinite = isInfiniteOverride ?: isCurrentNoteInfinite,
+                    updatedAt = timestamp,
+                    pdfPageCount = if (noteOverride == null && baseNote.pdfPath != null) {
+                        currentPages.size
+                    } else {
+                        baseNote.pdfPageCount
                     }
-                }
-                newId
+                )
             } else {
-                dao.updateNote(noteToSave)
-                noteToSave.id
+                Note(
+                    id = existingId,
+                    title = titleOverride ?: currentTitle,
+                    content = "",
+                    date = date,
+                    folder = resolvedFolder,
+                    isInfinite = isInfiniteOverride ?: isCurrentNoteInfinite,
+                    updatedAt = timestamp
+                )
             }
-            
-            // VIRTUAL PAGINATION: Only save pages that have content or settings
-            val pagesToPersist = pagesSnapshot.filter { page ->
-                val isModified = page.drawingData.isNotEmpty() || 
-                                 page.textData.isNotEmpty() || 
-                                 page.imageData.isNotEmpty() || 
-                                 page.audioData.isNotEmpty() || 
-                                 page.paperStyle != 0 || 
-                                 page.canvasColor != -1
-                
-                // If it's a PDF page, we only save if it's been modified
-                val isPdfPage = noteToSave.pdfPath != null && page.backgroundUri?.startsWith(noteToSave.pdfPath) == true
-                
-                if (isPdfPage) isModified else true
-            }.mapIndexed { index, page -> 
-                page.copy(pageId = 0, noteId = noteId) 
+
+            val pagesSnapshot = pagesOverride ?: currentPages.toList()
+
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val noteId = if (noteToSave.id == 0) {
+                    val newId = dao.insertNote(noteToSave).toInt()
+                    sessionSavedNoteIds[sessionId] = newId
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (editorSessionId == sessionId && currentScreen == 1 && !isClosingCurrentSession) {
+                            selectedNoteWithPages = NoteWithPages(noteToSave.copy(id = newId), pagesSnapshot)
+                        }
+                    }
+                    newId
+                } else {
+                    dao.updateNote(noteToSave)
+                    noteToSave.id
+                }
+
+                val pagesToPersist = pagesSnapshot.filter { page ->
+                    val isModified = page.drawingData.isNotEmpty() ||
+                        page.textData.isNotEmpty() ||
+                        page.imageData.isNotEmpty() ||
+                        page.audioData.isNotEmpty() ||
+                        page.paperStyle != 0 ||
+                        page.canvasColor != -1
+                    val isPdfPage = noteToSave.pdfPath != null && page.backgroundUri?.startsWith(noteToSave.pdfPath) == true
+                    if (isPdfPage) isModified else true
+                }.map { page ->
+                    page.copy(pageId = 0, noteId = noteId)
+                }
+
+                dao.updatePagesAtomic(noteId, pagesToPersist)
             }
-            
-            // ATOMIC TRANSACTION: Delete all and re-insert only modified pages
-            dao.updatePagesAtomic(noteId, pagesToPersist)
         }
     }
 
@@ -791,34 +834,34 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                     val pageCount = result.second
                     
                     if (currentScreen == 0) {
-                        // VIRTUAL PAGINATION: Instant import for main screen
+                        editorSessionId += 1L
+                        isClosingCurrentSession = false
+                        val importSessionId = editorSessionId
                         commitSelection()
                         selectedNoteWithPages = null
                         currentTitle = pdfName
-                        
-                        // Create 3000 virtual pages in memory instantly
+
                         val newPages = (0 until pageCount).map { i ->
                             PageEntity(noteId = 0, pageNumber = i, backgroundUri = "$pdfPath?pdfPage=$i")
                         }
                         currentPages.clear()
                         currentPages.addAll(newPages)
-                        
-                        // Save the note with PDF metadata so future loads are instant
+                        activePageIndex = 0
+                        isCurrentNoteInfinite = false
+                        currentScreen = 1
+
                         saveCurrentNoteToDb(
-                            date = SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date()),
+                            date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date()),
                             titleOverride = pdfName,
                             noteOverride = Note(
                                 title = pdfName,
                                 content = "",
-                                date = SimpleDateFormat("MMM dd", Locale.getDefault()).format(Date()),
+                                date = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date()),
                                 pdfPath = pdfPath,
                                 pdfPageCount = pageCount
-                            )
+                            ),
+                            sessionId = importSessionId
                         )
-                        
-                        activePageIndex = 0
-                        isCurrentNoteInfinite = false
-                        currentScreen = 1
                     } else {
                         // Still support appending to existing notes (this might be slower but consistent)
                         commitSelection()
