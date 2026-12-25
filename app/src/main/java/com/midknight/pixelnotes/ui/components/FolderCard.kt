@@ -16,7 +16,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,8 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FolderCard(
     folder: FolderEntity,
@@ -53,7 +52,7 @@ fun FolderCard(
     val haptic = remember { HapticManager(context) }
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 0.96f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialFloat(),
         label = "folderCardScale"
     )
     val containerColor = if (isSelected) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
@@ -34,8 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpressiveIconButton(
     icon: ImageVector,
@@ -60,7 +60,7 @@ fun ExpressiveIconButton(
             selected -> 16.dp
             else -> size / 2
         },
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialDp(),
         label = "iconButtonCorner"
     )
     val buttonShape = RoundedCornerShape(cornerRadius)
@@ -138,7 +138,7 @@ fun ExpressiveIconButton(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpressiveFAB(
     icon: ImageVector,
@@ -155,7 +155,7 @@ fun ExpressiveFAB(
     val isPressed by interactionSource.collectIsPressedAsState()
     val cornerRadius by animateDpAsState(
         targetValue = if (isPressed) 12.dp else 18.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialDp(),
         label = "fabCorner"
     )
 
@@ -194,7 +194,6 @@ fun ExpressiveFAB(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveExtendedFAB(
     icon: ImageVector,
@@ -210,7 +209,7 @@ fun ExpressiveExtendedFAB(
     val isPressed by interactionSource.collectIsPressedAsState()
     val cornerRadius by animateDpAsState(
         targetValue = if (isPressed) 12.dp else 20.dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialDp(),
         label = "extFabCorner"
     )
 
@@ -241,7 +240,6 @@ fun ExpressiveExtendedFAB(
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpressiveButton(
     text: String,
@@ -260,7 +258,7 @@ fun ExpressiveButton(
     val pressedRadius = if (isSquareEdge) 24.dp else 10.dp
     val cornerRadius by animateDpAsState(
         targetValue = if (isPressed) pressedRadius else defaultRadius,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialDp(),
         label = "buttonCorner"
     )
 

@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,8 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NoteCard(
     noteWithPages: NoteWithPages,
@@ -60,7 +59,7 @@ fun NoteCard(
     val haptic = remember { HapticManager(context) }
     val scale by animateFloatAsState(
         targetValue = if (isSelected) 0.96f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = PixelNotesMotion.fastSpatialFloat(),
         label = "noteCardScale"
     )
     val note = noteWithPages.note
