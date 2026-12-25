@@ -78,8 +78,6 @@ class LandscapeAndExpressiveUiTest {
                     onFinishWelcomeGuide = {},
                     onSignIn = {},
                     onSignOut = {},
-                    onBackupToCloud = {},
-                    onRestoreFromCloud = {},
                     onPurgeCloudData = {},
                     onLocalBackup = {},
                     onLocalRestore = {},

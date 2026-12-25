@@ -20,10 +20,15 @@ import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
 import com.midknight.pixelnotes.features.appearance.ThemeMode
+import com.midknight.pixelnotes.features.sync.DriveMediaStatus
+import com.midknight.pixelnotes.features.sync.RealtimeSyncStatus
+import com.midknight.pixelnotes.features.sync.RealtimeSyncUiState
 import com.midknight.pixelnotes.features.updates.domain.AppVersion
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.ui.components.SupporterAvatar
+import com.midknight.pixelnotes.ui.screens.CloudBackupSubScreen
 import com.midknight.pixelnotes.ui.screens.PersonalizationSubScreen
+import com.midknight.pixelnotes.ui.screens.ProfileDialog
 import com.midknight.pixelnotes.ui.screens.SettingsContent
 import com.midknight.pixelnotes.ui.screens.SettingsSection
 import com.midknight.pixelnotes.ui.screens.SupportPixelNotesSubScreen
@@ -71,8 +76,6 @@ class SettingsAndPersonalizationUiTest {
                     onFinishWelcomeGuide = {},
                     onSignIn = {},
                     onSignOut = {},
-                    onBackupToCloud = {},
-                    onRestoreFromCloud = {},
                     onPurgeCloudData = {},
                     onLocalBackup = {},
                     onLocalRestore = {},
@@ -251,5 +254,80 @@ class SettingsAndPersonalizationUiTest {
 
         composeRule.onNodeWithText("Skip").performClick()
         assertEquals(1, finished)
+    }
+
+    @Test
+    fun cloudBackupSubScreenShowsFirebaseSyncAndHiddenDriveConsentWithoutManualBackup() {
+        var syncClicked = 0
+        var authorizeClicked = 0
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                CloudBackupSubScreen(
+                    userEmail = "user@example.com",
+                    userName = "User",
+                    userPhotoUri = null,
+                    showSupporterBadge = false,
+                    isSyncing = false,
+                    syncState = RealtimeSyncUiState(
+                        status = RealtimeSyncStatus.SYNCED,
+                        isConfigured = true,
+                        isSignedIn = true,
+                        driveMediaStatus = DriveMediaStatus.NEEDS_CONSENT,
+                        hasPendingDriveConsent = true
+                    ),
+                    onSyncNow = { syncClicked += 1 },
+                    onAuthorizeDriveMedia = { authorizeClicked += 1 },
+                    onSignIn = {},
+                    onSignOut = {},
+                    onPurgeCloudData = {},
+                    onLocalBackup = {},
+                    onLocalRestore = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Firebase realtime sync").assertIsDisplayed()
+        composeRule.onNodeWithText("Hidden media storage (Google Drive)").assertIsDisplayed()
+        composeRule.onNodeWithText("Sync now").performClick()
+        composeRule.onNodeWithText("Authorize").performClick()
+        composeRule.onNodeWithText("Backup to Drive").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore from Drive").assertDoesNotExist()
+        assertEquals(1, syncClicked)
+        assertEquals(1, authorizeClicked)
+    }
+
+    @Test
+    fun profileDialogShowsFirebaseSyncAndHiddenDriveMediaStatus() {
+        var syncClicked = 0
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                ProfileDialog(
+                    userEmail = "user@example.com",
+                    userName = "User",
+                    userPhotoUri = null,
+                    isSyncing = false,
+                    syncState = RealtimeSyncUiState(
+                        status = RealtimeSyncStatus.SYNCED,
+                        isConfigured = true,
+                        isSignedIn = true,
+                        driveMediaStatus = DriveMediaStatus.CONNECTED
+                    ),
+                    onDismiss = {},
+                    onSignOut = {},
+                    onSignIn = {},
+                    onSyncNow = { syncClicked += 1 },
+                    onPurge = {},
+                    onLocalBackup = {},
+                    onLocalRestore = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Firebase synced · Tap to sync now").assertIsDisplayed()
+        composeRule.onNodeWithText("Media stored privately in Google Drive").assertIsDisplayed()
+        composeRule.onNodeWithText("Backup to Drive").assertDoesNotExist()
+        composeRule.onNodeWithText("Restore from Drive").assertDoesNotExist()
+        composeRule.onNodeWithText("Firebase synced · Tap to sync now").performClick()
+        assertEquals(1, syncClicked)
     }
 }
