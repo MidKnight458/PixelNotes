@@ -1,12 +1,12 @@
 package com.midknight.pixelnotes.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -31,10 +31,14 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import coil.compose.rememberAsyncImagePainter
 import com.midknight.pixelnotes.data.CustomFont
 import com.midknight.pixelnotes.domain.HapticManager
@@ -45,10 +49,14 @@ import com.midknight.pixelnotes.domain.StrokeData
 import com.midknight.pixelnotes.domain.TextData
 import com.midknight.pixelnotes.domain.TypefaceManager
 import com.midknight.pixelnotes.domain.ZipSecurity
+import com.midknight.pixelnotes.domain.computeInfinitePinchTransform
 import com.midknight.pixelnotes.domain.detectAndSnapShape
 import com.midknight.pixelnotes.domain.findIntersectingStrokes
 import com.midknight.pixelnotes.domain.hitTestSelectionCorner
 import com.midknight.pixelnotes.domain.isInsideSelectionBox
+import com.midknight.pixelnotes.domain.isMultiTouchCooldownActive
+import com.midknight.pixelnotes.domain.isPalmRejectedByStylus
+import com.midknight.pixelnotes.domain.smoothStylusPressure
 import com.midknight.pixelnotes.ui.viewmodels.DrawingTool
 import java.io.File
 import kotlin.math.abs
@@ -127,7 +135,12 @@ fun DrawingCanvas(
     onCommitSelection: () -> Unit,
     onSelectionLongPress: (Offset) -> Unit,
     onCameraChange: (Offset, Float) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    currentEraserWidth: Float = currentStrokeWidth,
+    isMultiTouchActive: Boolean = false,
+    lastMultiTouchEndTimeMs: Long = 0L,
+    onStylusActivity: (Boolean) -> Unit = {},
+    onMultiTouchStateChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -137,10 +150,19 @@ fun DrawingCanvas(
     var lastTapPos by remember { mutableStateOf(Offset.Zero) }
     var trigger by remember { mutableIntStateOf(0) }
     var currentIsEraser by remember { mutableStateOf(false) }
+    var currentIsSnappedShape by remember { mutableStateOf(false) }
+    var activeStrokeWidth by remember { mutableStateOf(currentStrokeWidth) }
+    var activeEraserVirtualPos by remember { mutableStateOf<Offset?>(null) }
+    var hoverTipVirtualPos by remember { mutableStateOf<Offset?>(null) }
+    var hoverIsEraser by remember { mutableStateOf(false) }
     var processedResetTrigger by remember { mutableIntStateOf(0) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var lastStylusSeenMs by remember { mutableLongStateOf(0L) }
+    var localMultiTouchEndMs by remember { mutableLongStateOf(0L) }
 
     val updatedColor by rememberUpdatedState(currentColor)
     val updatedStrokeWidth by rememberUpdatedState(currentStrokeWidth)
+    val updatedEraserWidth by rememberUpdatedState(currentEraserWidth)
     val updatedTool by rememberUpdatedState(currentTool)
     val updatedEraserType by rememberUpdatedState(eraserType)
     val updatedFingerDrawingEnabled by rememberUpdatedState(fingerDrawingEnabled)
@@ -154,6 +176,39 @@ fun DrawingCanvas(
     val updatedSelectionMode by rememberUpdatedState(selectionMode)
     val updatedCameraZoom by rememberUpdatedState(cameraZoom)
     val updatedCameraPan by rememberUpdatedState(cameraPan)
+    val updatedIsMultiTouchActive by rememberUpdatedState(isMultiTouchActive)
+    val updatedLastMultiTouchEndMs by rememberUpdatedState(lastMultiTouchEndTimeMs)
+    val updatedOnStylusActivity by rememberUpdatedState(onStylusActivity)
+    val updatedOnMultiTouchStateChange by rememberUpdatedState(onMultiTouchStateChange)
+    val updatedImages by rememberUpdatedState(images)
+
+    val virtualWidth = 1080f
+
+    LaunchedEffect(cameraResetTrigger, canvasSize) {
+        if (cameraResetTrigger > processedResetTrigger && canvasSize.width > 0 && canvasSize.height > 0) {
+            processedResetTrigger = cameraResetTrigger
+            if (isInfiniteCanvas) {
+                val b = getSelectionBounds(updatedStrokes, updatedTexts, updatedImages)
+                if (b.width > 0f) {
+                    val pad = 400f
+                    val targetW = b.width + pad * 2
+                    val targetH = b.height + pad * 2
+                    val desiredEffectiveScale = minOf(canvasSize.width / targetW, canvasSize.height / targetH)
+                    val newZoom = (desiredEffectiveScale / (canvasSize.width / virtualWidth)).coerceIn(0.1f, 50f)
+                    val newScale = (canvasSize.width / virtualWidth) * newZoom
+                    val newPan = Offset(
+                        canvasSize.width / 2f - b.center.x * newScale,
+                        canvasSize.height / 2f - b.center.y * newScale
+                    )
+                    onCameraChange(newPan, newZoom)
+                } else {
+                    onCameraChange(Offset.Zero, 1f)
+                }
+            } else {
+                onCameraChange(Offset.Zero, 1f)
+            }
+        }
+    }
 
     val resolveUri: (String) -> String = { uri ->
         if (uri.startsWith("internal://")) {
@@ -173,77 +228,135 @@ fun DrawingCanvas(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                val virtualWidth = 1080f
+            .onSizeChanged { canvasSize = it }
+            .pointerInput(isInfiniteCanvas) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val now = System.currentTimeMillis()
+                        val toVirtual: (Offset) -> PointData = { p ->
+                            val activeZoom = if (isInfiniteCanvas) updatedCameraZoom else 1f
+                            val activePan = if (isInfiniteCanvas) updatedCameraPan else Offset.Zero
+                            val currentEffectiveScale = (size.width / virtualWidth) * activeZoom
+                            val sVal = if (currentEffectiveScale != 0f) currentEffectiveScale else 1f
+                            PointData((p.x - activePan.x) / sVal, (p.y - activePan.y) / sVal)
+                        }
+
+                        val anyStylusEvent = event.changes.firstOrNull {
+                            it.type == PointerType.Stylus || it.type == PointerType.Eraser
+                        }
+                        if (anyStylusEvent != null) {
+                            lastStylusSeenMs = now
+                            updatedOnStylusActivity(true)
+                            if (event.type == PointerEventType.Exit) {
+                                hoverTipVirtualPos = null
+                                continue
+                            } else if (!anyStylusEvent.pressed) {
+                                val hv = toVirtual(anyStylusEvent.position)
+                                hoverTipVirtualPos = Offset(hv.x, hv.y)
+                                hoverIsEraser = anyStylusEvent.type == PointerType.Eraser || updatedTool == DrawingTool.ERASER
+                                continue
+                            } else {
+                                hoverTipVirtualPos = null
+                            }
+                        } else if (event.type == PointerEventType.Exit) {
+                            hoverTipVirtualPos = null
+                            continue
+                        }
+
                         val touches = event.changes.filter { it.pressed }
                         if (touches.isEmpty()) continue
 
-                        val stylusChange = event.changes.find {
+                        val stylusChange = touches.find {
                             it.type == PointerType.Stylus ||
                                 it.type == PointerType.Eraser ||
                                 it.type == PointerType.Mouse
                         }
-                        val activePointer = stylusChange ?: if (updatedFingerDrawingEnabled && touches.size == 1) {
+
+                        val effectiveMultiTouchEndMs = maxOf(updatedLastMultiTouchEndMs, localMultiTouchEndMs)
+                        val activePointer = stylusChange ?: if (
+                            updatedFingerDrawingEnabled &&
+                            touches.size == 1 &&
+                            !updatedIsMultiTouchActive &&
+                            !isMultiTouchCooldownActive(now, effectiveMultiTouchEndMs) &&
+                            !isPalmRejectedByStylus(now, lastStylusSeenMs)
+                        ) {
                             touches.first()
                         } else {
                             null
-                        }
-
-                        val toVirtual: (Offset) -> PointData = { p ->
-                            val currentEffectiveScale = (size.width / virtualWidth) * updatedCameraZoom
-                            val sVal = if (currentEffectiveScale != 0f) currentEffectiveScale else 1f
-                            PointData((p.x - updatedCameraPan.x) / sVal, (p.y - updatedCameraPan.y) / sVal)
                         }
 
                         if (activePointer != null) {
                             val isStylusOrPointer = stylusChange != null
                             val pass = if (isStylusOrPointer) PointerEventPass.Initial else PointerEventPass.Main
                             val primaryId = activePointer.id
-                            val effectiveTool = if (isStylusOrPointer && event.buttons.isSecondaryPressed) {
-                                DrawingTool.SELECTION
-                            } else {
-                                updatedTool
+                            val isBarrelSelect = isStylusOrPointer &&
+                                (event.buttons.isSecondaryPressed || event.buttons.isTertiaryPressed)
+                            val isTailEraser = activePointer.type == PointerType.Eraser
+                            val effectiveTool = when {
+                                isBarrelSelect -> DrawingTool.SELECTION
+                                isTailEraser -> DrawingTool.ERASER
+                                else -> updatedTool
                             }
 
-                            val now = System.currentTimeMillis()
-                            val isDoubleTap = (now - lastTapTime) < 300L &&
-                                hypot(activePointer.position.x - lastTapPos.x, activePointer.position.y - lastTapPos.y) < 40f
-                            lastTapTime = now
-                            lastTapPos = activePointer.position
+                            val isTouchOnlyBlocked = !isStylusOrPointer &&
+                                (event.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive)
+                            if (isTouchOnlyBlocked) continue
 
-                            if (isDoubleTap) {
-                                val tv = toVirtual(activePointer.position)
-                                val textPaint = android.text.TextPaint()
-                                val hitText = (updatedSelectedTexts + updatedTexts).firstOrNull { textData ->
-                                    textPaint.textSize = textData.fontSize
-                                    val width = textData.maxWidth.toInt().coerceAtLeast(1)
-                                    val layout = android.text.StaticLayout.Builder
-                                        .obtain(textData.text, 0, textData.text.length, textPaint, width)
-                                        .build()
-                                    val textHeight = layout.height.toFloat()
-                                    var actualMaxWidth = 0f
-                                    for (i in 0 until layout.lineCount) {
-                                        actualMaxWidth = maxOf(actualMaxWidth, layout.getLineWidth(i))
+                            if (effectiveTool == DrawingTool.TEXT || effectiveTool == DrawingTool.SELECTION) {
+                                val isDoubleTap = (now - lastTapTime) < 300L &&
+                                    hypot(activePointer.position.x - lastTapPos.x, activePointer.position.y - lastTapPos.y) < 40f
+                                lastTapTime = now
+                                lastTapPos = activePointer.position
+
+                                if (isDoubleTap) {
+                                    val tv = toVirtual(activePointer.position)
+                                    val textPaint = android.text.TextPaint()
+                                    val hitText = (updatedSelectedTexts + updatedTexts).firstOrNull { textData ->
+                                        textPaint.textSize = textData.fontSize
+                                        val width = textData.maxWidth.toInt().coerceAtLeast(1)
+                                        val layout = android.text.StaticLayout.Builder
+                                            .obtain(textData.text, 0, textData.text.length, textPaint, width)
+                                            .build()
+                                        val textHeight = layout.height.toFloat()
+                                        var actualMaxWidth = 0f
+                                        for (i in 0 until layout.lineCount) {
+                                            actualMaxWidth = maxOf(actualMaxWidth, layout.getLineWidth(i))
+                                        }
+                                        tv.x >= textData.x &&
+                                            tv.x <= textData.x + actualMaxWidth &&
+                                            tv.y >= textData.y &&
+                                            tv.y <= textData.y + textHeight
                                     }
-                                    tv.x >= textData.x &&
-                                        tv.x <= textData.x + actualMaxWidth &&
-                                        tv.y >= textData.y &&
-                                        tv.y <= textData.y + textHeight
-                                }
-                                if (hitText != null) {
-                                    activePointer.consume()
-                                    onTextEdit(hitText)
-                                    continue
+                                    if (hitText != null) {
+                                        activePointer.consume()
+                                        onTextEdit(hitText)
+                                        continue
+                                    }
                                 }
                             }
 
                             if (effectiveTool == DrawingTool.TEXT) {
-                                val v = toVirtual(activePointer.position)
+                                val downPos = activePointer.position
+                                var maxDrag = 0f
+                                var aborted = false
                                 activePointer.consume()
-                                onTextToolTap(v.x, v.y)
+                                while (true) {
+                                    val evLoop = awaitPointerEvent(pass)
+                                    if (!isStylusOrPointer && (evLoop.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive)) {
+                                        aborted = true
+                                        break
+                                    }
+                                    val change = evLoop.changes.find { it.id == primaryId }
+                                    if (change == null || !change.pressed) break
+                                    val dist = hypot(change.position.x - downPos.x, change.position.y - downPos.y)
+                                    if (dist > maxDrag) maxDrag = dist
+                                    change.consume()
+                                }
+                                if (!aborted && maxDrag < 24f) {
+                                    val v = toVirtual(downPos)
+                                    onTextToolTap(v.x, v.y)
+                                }
                                 continue
                             }
 
@@ -255,7 +368,7 @@ fun DrawingCanvas(
 
                                 if (updatedIsSelectionActive && bounds.width > 0f) {
                                     val pad = 20f
-                                    val safeZoom = if (updatedCameraZoom != 0f) updatedCameraZoom else 1f
+                                    val safeZoom = if (isInfiniteCanvas && updatedCameraZoom != 0f) updatedCameraZoom else 1f
                                     val corner = hitTestSelectionCorner(
                                         touchX = touchX,
                                         touchY = touchY,
@@ -281,7 +394,7 @@ fun DrawingCanvas(
                                         activePointer.consume()
                                         while (true) {
                                             val evLoop = awaitPointerEvent(pass)
-                                            if (!isStylusOrPointer && evLoop.changes.count { it.pressed } > 1) break
+                                            if (!isStylusOrPointer && (evLoop.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive)) break
                                             val change = evLoop.changes.find { it.id == primaryId }
                                             if (isStylusOrPointer) {
                                                 evLoop.changes.forEach { if (it.id != primaryId) it.consume() }
@@ -320,7 +433,7 @@ fun DrawingCanvas(
                                                 break
                                             }
                                             val actualEv = evLoop ?: break
-                                            if (!isStylusOrPointer && actualEv.changes.count { it.pressed } > 1) break
+                                            if (!isStylusOrPointer && (actualEv.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive)) break
                                             val change = actualEv.changes.find { it.id == primaryId }
                                             if (isStylusOrPointer) {
                                                 actualEv.changes.forEach { if (it.id != primaryId) it.consume() }
@@ -346,6 +459,7 @@ fun DrawingCanvas(
                                 val points = mutableListOf(PointData(touchX, touchY, 1f))
                                 currentPath = path
                                 currentPoints = points
+                                currentIsSnappedShape = false
                                 activePointer.consume()
                                 while (true) {
                                     val evLoop = withTimeoutOrNull(400) { awaitPointerEvent(pass) }
@@ -356,7 +470,7 @@ fun DrawingCanvas(
                                         break
                                     }
                                     val actualEv = evLoop ?: break
-                                    if (!isStylusOrPointer && actualEv.changes.count { it.pressed } > 1) {
+                                    if (!isStylusOrPointer && (actualEv.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive)) {
                                         abortedForMultiTouch = true
                                         break
                                     }
@@ -385,173 +499,245 @@ fun DrawingCanvas(
                                 continue
                             }
 
-                            currentIsEraser = effectiveTool == DrawingTool.ERASER || activePointer.type == PointerType.Eraser
+                            currentIsEraser = effectiveTool == DrawingTool.ERASER || isTailEraser
+                            activeStrokeWidth = if (currentIsEraser) updatedEraserWidth else updatedStrokeWidth
                             val sv = toVirtual(activePointer.position)
 
                             if (currentIsEraser && updatedEraserType == 1) {
                                 val strokesToRemove = mutableSetOf<StrokeData>()
                                 var abortedForMultiTouch = false
+                                activeEraserVirtualPos = Offset(sv.x, sv.y)
+                                trigger++
                                 activePointer.consume()
+                                val initialHits = findIntersectingStrokes(
+                                    strokes = updatedStrokes,
+                                    pointX = sv.x,
+                                    pointY = sv.y,
+                                    eraserRadius = activeStrokeWidth / 2f
+                                )
+                                strokesToRemove.addAll(initialHits)
                                 while (true) {
                                     val evLoop = awaitPointerEvent(pass)
-                                    if (!isStylusOrPointer && evLoop.changes.count { it.pressed } > 1) {
+                                    val stylusAppeared = !isStylusOrPointer && evLoop.changes.any {
+                                        it.pressed && (it.type == PointerType.Stylus || it.type == PointerType.Eraser)
+                                    }
+                                    if (!isStylusOrPointer && (evLoop.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive || stylusAppeared)) {
                                         abortedForMultiTouch = true
                                         break
                                     }
                                     val change = evLoop.changes.find { it.id == primaryId }
                                     if (isStylusOrPointer) {
                                         evLoop.changes.forEach { if (it.id != primaryId) it.consume() }
+                                        if (change != null) lastStylusSeenMs = System.currentTimeMillis()
                                     }
                                     if (change == null || !change.pressed) break
+                                    change.historical.forEach { h ->
+                                        val hv = toVirtual(h.position)
+                                        val hHits = findIntersectingStrokes(
+                                            strokes = updatedStrokes,
+                                            pointX = hv.x,
+                                            pointY = hv.y,
+                                            eraserRadius = activeStrokeWidth / 2f
+                                        )
+                                        strokesToRemove.addAll(hHits)
+                                    }
                                     val cv = toVirtual(change.position)
+                                    activeEraserVirtualPos = Offset(cv.x, cv.y)
                                     val hits = findIntersectingStrokes(
                                         strokes = updatedStrokes,
                                         pointX = cv.x,
                                         pointY = cv.y,
-                                        eraserRadius = updatedStrokeWidth / 2f
+                                        eraserRadius = activeStrokeWidth / 2f
                                     )
                                     strokesToRemove.addAll(hits)
-                                    if (hits.isNotEmpty()) trigger++
+                                    trigger++
                                     change.consume()
                                 }
+                                activeEraserVirtualPos = null
                                 if (!abortedForMultiTouch && strokesToRemove.isNotEmpty()) {
                                     haptic.tick()
                                     onStrokesRemove(strokesToRemove.toList())
                                 }
+                                if (isStylusOrPointer) updatedOnStylusActivity(false)
                             } else {
-                                val initialPressure = if (isStylusOrPointer) {
+                                var smoothedPressure = if (isStylusOrPointer) {
                                     if (activePointer.pressure > 0f) activePointer.pressure else 0.5f
                                 } else {
                                     1f
                                 }
                                 val path = Path().apply { moveTo(sv.x, sv.y) }
-                                val points = mutableListOf(PointData(sv.x, sv.y, initialPressure))
+                                val points = mutableListOf(PointData(sv.x, sv.y, smoothedPressure))
                                 var prevX = sv.x
                                 var prevY = sv.y
+                                var anchorX = sv.x
+                                var anchorY = sv.y
+                                var lastSignificantMoveMs = System.currentTimeMillis()
                                 currentPath = path
                                 currentPoints = points
+                                currentIsSnappedShape = false
+                                if (currentIsEraser) activeEraserVirtualPos = Offset(sv.x, sv.y)
                                 activePointer.consume()
                                 var isHoldingShape = false
                                 var isZooming = false
-                                while (true) {
-                                    val evLoop = withTimeoutOrNull(500) { awaitPointerEvent(pass) }
-                                    if (evLoop == null) {
-                                        if (!isHoldingShape && points.size > 15) {
-                                            val snap = detectAndSnapShape(points)
-                                            if (snap != null) {
-                                                haptic.heavyClick()
-                                                isHoldingShape = true
-                                                points.clear()
-                                                points.addAll(snap)
-                                                path.reset()
-                                                path.moveTo(points.first().x, points.first().y)
-                                                for (i in 1 until points.size) {
-                                                    path.lineTo(points[i].x, points[i].y)
-                                                }
-                                                trigger++
+
+                                val trySnapShape = {
+                                    if (!currentIsEraser && !isHoldingShape && points.size > 15) {
+                                        val snap = detectAndSnapShape(points)
+                                        if (snap != null) {
+                                            haptic.heavyClick()
+                                            isHoldingShape = true
+                                            currentIsSnappedShape = true
+                                            points.clear()
+                                            points.addAll(snap)
+                                            path.reset()
+                                            path.moveTo(points.first().x, points.first().y)
+                                            for (i in 1 until points.size) {
+                                                path.lineTo(points[i].x, points[i].y)
                                             }
+                                            trigger++
                                         }
+                                    }
+                                }
+
+                                while (true) {
+                                    val evLoop = withTimeoutOrNull(450) { awaitPointerEvent(pass) }
+                                    if (evLoop == null) {
+                                        trySnapShape()
                                         continue
                                     }
-                                    if (!isStylusOrPointer && evLoop.changes.count { it.pressed } > 1) {
+                                    val stylusAppeared = !isStylusOrPointer && evLoop.changes.any {
+                                        it.pressed && (it.type == PointerType.Stylus || it.type == PointerType.Eraser)
+                                    }
+                                    if (!isStylusOrPointer && (evLoop.changes.count { it.pressed } > 1 || updatedIsMultiTouchActive || stylusAppeared)) {
                                         isZooming = true
                                         break
                                     }
                                     val change = evLoop.changes.find { it.id == primaryId }
                                     if (isStylusOrPointer) {
                                         evLoop.changes.forEach { if (it.id != primaryId) it.consume() }
+                                        if (change != null) lastStylusSeenMs = System.currentTimeMillis()
                                     }
                                     if (change == null || !change.pressed) break
+                                    val loopNow = System.currentTimeMillis()
                                     if (!isHoldingShape) {
-                                        val pointPressure = if (isStylusOrPointer) {
-                                            if (change.pressure > 0f) change.pressure else 0.5f
-                                        } else {
-                                            1f
-                                        }
                                         change.historical.forEach { h ->
                                             val hv = toVirtual(h.position)
-                                            points.add(PointData(hv.x, hv.y, pointPressure))
-                                            val midX = (prevX + hv.x) / 2f
-                                            val midY = (prevY + hv.y) / 2f
-                                            path.quadraticTo(prevX, prevY, midX, midY)
-                                            prevX = hv.x
-                                            prevY = hv.y
+                                            if (hypot(hv.x - prevX, hv.y - prevY) >= 0.5f) {
+                                                val hPressure = if (isStylusOrPointer) {
+                                                    smoothedPressure = smoothStylusPressure(smoothedPressure, change.pressure)
+                                                    smoothedPressure
+                                                } else {
+                                                    1f
+                                                }
+                                                points.add(PointData(hv.x, hv.y, hPressure))
+                                                val midX = (prevX + hv.x) / 2f
+                                                val midY = (prevY + hv.y) / 2f
+                                                path.quadraticTo(prevX, prevY, midX, midY)
+                                                prevX = hv.x
+                                                prevY = hv.y
+                                                if (hypot(hv.x - anchorX, hv.y - anchorY) > 3.5f) {
+                                                    anchorX = hv.x
+                                                    anchorY = hv.y
+                                                    lastSignificantMoveMs = loopNow
+                                                }
+                                            }
                                         }
                                         val cv = toVirtual(change.position)
-                                        points.add(PointData(cv.x, cv.y, pointPressure))
-                                        val midX = (prevX + cv.x) / 2f
-                                        val midY = (prevY + cv.y) / 2f
-                                        path.quadraticTo(prevX, prevY, midX, midY)
-                                        prevX = cv.x
-                                        prevY = cv.y
-                                        trigger++
+                                        if (hypot(cv.x - prevX, cv.y - prevY) >= 0.5f) {
+                                            val cPressure = if (isStylusOrPointer) {
+                                                smoothedPressure = smoothStylusPressure(smoothedPressure, change.pressure)
+                                                smoothedPressure
+                                            } else {
+                                                1f
+                                            }
+                                            points.add(PointData(cv.x, cv.y, cPressure))
+                                            val midX = (prevX + cv.x) / 2f
+                                            val midY = (prevY + cv.y) / 2f
+                                            path.quadraticTo(prevX, prevY, midX, midY)
+                                            prevX = cv.x
+                                            prevY = cv.y
+                                            if (hypot(cv.x - anchorX, cv.y - anchorY) > 3.5f) {
+                                                anchorX = cv.x
+                                                anchorY = cv.y
+                                                lastSignificantMoveMs = loopNow
+                                            }
+                                            if (currentIsEraser) activeEraserVirtualPos = Offset(cv.x, cv.y)
+                                            trigger++
+                                        } else if (loopNow - lastSignificantMoveMs >= 450L) {
+                                            trySnapShape()
+                                        }
                                     }
                                     change.consume()
                                 }
+                                activeEraserVirtualPos = null
                                 if (!isZooming) {
-                                    if (!isHoldingShape) path.lineTo(prevX, prevY)
+                                    if (!isHoldingShape) {
+                                        if (points.size == 1) {
+                                            path.lineTo(prevX + 0.01f, prevY)
+                                        } else {
+                                            path.lineTo(prevX, prevY)
+                                        }
+                                    }
                                     haptic.tick()
                                     onStrokeAdd(
                                         StrokeData(
                                             points = points.toList(),
                                             colorArgb = updatedColor.toArgb(),
-                                            strokeWidth = updatedStrokeWidth,
+                                            strokeWidth = activeStrokeWidth,
                                             isEraser = currentIsEraser,
-                                            isHighlighter = effectiveTool == DrawingTool.HIGHLIGHTER
+                                            isHighlighter = effectiveTool == DrawingTool.HIGHLIGHTER && !currentIsEraser,
+                                            shapeType = if (isHoldingShape) 1 else 0
                                         )
                                     )
                                 }
                                 currentPath = null
                                 currentPoints = mutableListOf()
+                                currentIsSnappedShape = false
+                                if (isStylusOrPointer) updatedOnStylusActivity(false)
                             }
                         } else if (touches.size > 1 && isInfiniteCanvas) {
-                            do {
-                                val evLoop = awaitPointerEvent(PointerEventPass.Main)
-                                val touchCount = evLoop.changes.count { it.pressed && it.type == PointerType.Touch }
-                                if (touchCount > 1) {
-                                    val zoomChange = evLoop.calculateZoom()
-                                    val panChange = evLoop.calculatePan()
-                                    val centroid = evLoop.calculateCentroid(useCurrent = false)
-                                    val oldZoom = updatedCameraZoom
-                                    val newZoom = (updatedCameraZoom * zoomChange).coerceIn(0.1f, 50f)
-                                    val zoomFactor = newZoom / (if (oldZoom != 0f) oldZoom else 1f)
-                                    val newPan = centroid + (updatedCameraPan - centroid) * zoomFactor + panChange
-                                    onCameraChange(newPan, newZoom)
+                            updatedOnMultiTouchStateChange(true)
+                            var prevTouchCount = touches.size
+                            var stillPressed = true
+                            try {
+                                while (stillPressed) {
+                                    val evLoop = awaitPointerEvent(PointerEventPass.Initial)
+                                    val touchChanges = evLoop.changes.filter { it.pressed && it.type == PointerType.Touch }
+                                    val touchCount = touchChanges.size
+                                    if (touchCount >= 2 && prevTouchCount >= 2) {
+                                        val zoomChange = evLoop.calculateZoom()
+                                        val panChange = evLoop.calculatePan()
+                                        val centroid = evLoop.calculateCentroid(useCurrent = false)
+                                        val (newPan, newZoom) = computeInfinitePinchTransform(
+                                            currentZoom = updatedCameraZoom,
+                                            currentPan = updatedCameraPan,
+                                            zoomChange = zoomChange,
+                                            panChange = panChange,
+                                            centroid = centroid
+                                        )
+                                        onCameraChange(newPan, newZoom)
+                                        trigger++
+                                    }
                                     evLoop.changes.forEach { it.consume() }
-                                    trigger++
+                                    prevTouchCount = touchCount
+                                    stillPressed = evLoop.changes.any { it.pressed }
                                 }
-                            } while (event.changes.any { it.pressed })
+                            } finally {
+                                localMultiTouchEndMs = System.currentTimeMillis()
+                                updatedOnMultiTouchStateChange(false)
+                            }
                         }
                     }
                 }
             }
     ) {
         trigger
-        val virtualWidth = 1080f
-        val effectiveScale = (size.width / virtualWidth) * cameraZoom
-        if (cameraResetTrigger > processedResetTrigger) {
-            processedResetTrigger = cameraResetTrigger
-            if (isInfiniteCanvas) {
-                val b = getSelectionBounds(strokes, texts, images)
-                if (b.width > 0f) {
-                    val pad = 400f
-                    val targetW = b.width + pad * 2
-                    val targetH = b.height + pad * 2
-                    val desiredEffectiveScale = minOf(size.width / targetW, size.height / targetH)
-                    val newZoom = (desiredEffectiveScale / (size.width / virtualWidth)).coerceIn(0.1f, 50f)
-                    val newScale = (size.width / virtualWidth) * newZoom
-                    val newPan = Offset(size.width / 2f - b.center.x * newScale, size.height / 2f - b.center.y * newScale)
-                    onCameraChange(newPan, newZoom)
-                } else {
-                    onCameraChange(Offset.Zero, 1f)
-                }
-            } else {
-                onCameraChange(Offset.Zero, 1f)
-            }
-        }
+        val activeZoom = if (isInfiniteCanvas) cameraZoom else 1f
+        val activePan = if (isInfiniteCanvas) cameraPan else Offset.Zero
+        val effectiveScale = (size.width / virtualWidth) * activeZoom
 
         withTransform({
-            translate(cameraPan.x, cameraPan.y)
+            translate(activePan.x, activePan.y)
             scale(scaleX = effectiveScale, scaleY = effectiveScale, pivot = Offset.Zero)
         }) {
             if (isInfiniteCanvas) {
@@ -577,8 +763,7 @@ fun DrawingCanvas(
                 strokes.forEach { s ->
                     val color = if (s.isEraser) Color.Transparent else Color(s.colorArgb).copy(alpha = if (s.isHighlighter) 0.4f else 1f)
                     val blend = if (s.isEraser) BlendMode.Clear else if (s.isHighlighter) BlendMode.Multiply else BlendMode.SrcOver
-                    val isShape = s.points.size <= 10 || s.points.size == 37
-                    if (isShape || s.isHighlighter) {
+                    if (s.shapeType != 0 || s.isHighlighter) {
                         drawPath(
                             path = s.toPath(),
                             color = color,
@@ -593,8 +778,7 @@ fun DrawingCanvas(
                     updatedSelectedStrokes.forEach { s ->
                         val color = Color(s.colorArgb).copy(alpha = if (s.isHighlighter) 0.4f else 1f)
                         val blend = if (s.isHighlighter) BlendMode.Multiply else BlendMode.SrcOver
-                        val isShape = s.points.size <= 10 || s.points.size == 37
-                        if (isShape || s.isHighlighter) {
+                        if (s.shapeType != 0 || s.isHighlighter) {
                             drawPath(
                                 path = s.toPath(),
                                 color = color,
@@ -620,21 +804,21 @@ fun DrawingCanvas(
                         } else {
                             BlendMode.SrcOver
                         }
-                        val isLiveShape = currentPoints.size <= 10 || currentPoints.size == 37
-                        if (updatedTool == DrawingTool.HIGHLIGHTER || isLiveShape) {
+                        if (updatedTool == DrawingTool.HIGHLIGHTER || currentIsSnappedShape) {
                             drawPath(
                                 path = path,
                                 color = color,
-                                style = Stroke(width = updatedStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                style = Stroke(width = activeStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
                                 blendMode = blend
                             )
                         } else if (currentPoints.isNotEmpty()) {
                             val liveS = StrokeData(
                                 points = currentPoints.toList(),
                                 colorArgb = color.toArgb(),
-                                strokeWidth = updatedStrokeWidth,
+                                strokeWidth = activeStrokeWidth,
                                 isEraser = currentIsEraser,
-                                isHighlighter = false
+                                isHighlighter = false,
+                                shapeType = 0
                             )
                             drawPath(path = liveS.toPressurePath(), color = color, style = Fill, blendMode = blend)
                         }
@@ -701,7 +885,7 @@ fun DrawingCanvas(
                     val r = b.right + pad
                     val bot = b.bottom + pad
                     val safeScale = if (effectiveScale != 0f) effectiveScale else 1f
-                    val safeZoom = if (cameraZoom != 0f) cameraZoom else 1f
+                    val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
                     val ds = 10f / safeScale
                     drawRect(
                         color = Color(0xFF2196F3),
@@ -721,7 +905,7 @@ fun DrawingCanvas(
             currentPath?.let { path ->
                 if (updatedTool == DrawingTool.SELECTION) {
                     val safeScale = if (effectiveScale != 0f) effectiveScale else 1f
-                    val safeZoom = if (cameraZoom != 0f) cameraZoom else 1f
+                    val safeZoom = if (isInfiniteCanvas && cameraZoom != 0f) cameraZoom else 1f
                     val ds = 10f / safeScale
                     if (updatedSelectionMode == 0) {
                         drawPath(
@@ -743,15 +927,28 @@ fun DrawingCanvas(
             }
         }
 
-        val ePos = if (currentPath != null && currentIsEraser) {
-            currentPoints.lastOrNull()?.let { Offset(it.x * effectiveScale + cameraPan.x, it.y * effectiveScale + cameraPan.y) }
-        } else {
-            null
+        val ePos = activeEraserVirtualPos?.let {
+            Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
         }
-        if (ePos != null && (currentIsEraser || updatedTool == DrawingTool.ERASER)) {
-            val sFact = (size.width / virtualWidth) * (if (isInfiniteCanvas) cameraZoom else 1f)
-            val eRad = (updatedStrokeWidth / 2f) * sFact
-            drawCircle(color = Color.Black.copy(alpha = 0.2f), radius = eRad, center = ePos, style = Fill)
+        if (ePos != null) {
+            val eRad = (activeStrokeWidth / 2f) * effectiveScale
+            drawCircle(color = Color.Black.copy(alpha = 0.14f), radius = eRad, center = ePos, style = Fill)
+            drawCircle(color = Color.Gray.copy(alpha = 0.7f), radius = eRad, center = ePos, style = Stroke(width = 1.5f))
+        }
+
+        val hPos = hoverTipVirtualPos?.let {
+            Offset(it.x * effectiveScale + activePan.x, it.y * effectiveScale + activePan.y)
+        }
+        if (hPos != null && currentPath == null && activeEraserVirtualPos == null) {
+            val hoverWidth = if (hoverIsEraser) updatedEraserWidth else updatedStrokeWidth
+            val hRad = maxOf(4f, (hoverWidth / 2f) * effectiveScale)
+            val hoverColor = if (hoverIsEraser) Color.Gray else updatedColor
+            drawCircle(
+                color = hoverColor.copy(alpha = 0.55f),
+                radius = hRad,
+                center = hPos,
+                style = Stroke(width = 1.5f)
+            )
         }
     }
 }

@@ -10,6 +10,30 @@ enum class SelectionCorner {
     BOTTOM_RIGHT
 }
 
+fun distancePointToSegmentSquared(
+    px: Float,
+    py: Float,
+    ax: Float,
+    ay: Float,
+    bx: Float,
+    by: Float
+): Float {
+    val abx = bx - ax
+    val aby = by - ay
+    val lenSq = abx * abx + aby * aby
+    if (lenSq <= 0.0001f) {
+        val dx = px - ax
+        val dy = py - ay
+        return dx * dx + dy * dy
+    }
+    val t = (((px - ax) * abx + (py - ay) * aby) / lenSq).coerceIn(0f, 1f)
+    val projX = ax + t * abx
+    val projY = ay + t * aby
+    val dx = px - projX
+    val dy = py - projY
+    return dx * dx + dy * dy
+}
+
 fun findIntersectingStrokes(
     strokes: List<StrokeData>,
     pointX: Float,
@@ -17,13 +41,24 @@ fun findIntersectingStrokes(
     eraserRadius: Float
 ): List<StrokeData> {
     if (eraserRadius <= 0f) return emptyList()
-    val hitRadiusSq = eraserRadius * eraserRadius
     return strokes.filter { stroke ->
-        !stroke.isEraser && stroke.points.any { p ->
+        if (stroke.isEraser || stroke.points.isEmpty()) return@filter false
+        val effectiveRadius = eraserRadius + stroke.strokeWidth * 0.35f
+        val hitRadiusSq = effectiveRadius * effectiveRadius
+        if (stroke.points.size == 1) {
+            val p = stroke.points.first()
             val dx = p.x - pointX
             val dy = p.y - pointY
-            (dx * dx + dy * dy) < hitRadiusSq
+            return@filter (dx * dx + dy * dy) <= hitRadiusSq
         }
+        for (i in 0 until stroke.points.lastIndex) {
+            val a = stroke.points[i]
+            val b = stroke.points[i + 1]
+            if (distancePointToSegmentSquared(pointX, pointY, a.x, a.y, b.x, b.y) <= hitRadiusSq) {
+                return@filter true
+            }
+        }
+        false
     }
 }
 

@@ -1,0 +1,99 @@
+package com.midknight.pixelnotes.domain
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlin.math.pow
+
+data class ViewportTransformResult(
+    val scale: Float,
+    val offset: Offset,
+    val verticalScrollDelta: Float
+)
+
+fun mapStylusPressure(rawPressure: Float): Float {
+    val clamped = rawPressure.coerceIn(0f, 1f)
+    return 0.28f + 0.72f * clamped.toDouble().pow(0.75).toFloat()
+}
+
+fun smoothStylusPressure(previousSmoothed: Float, rawPressure: Float): Float {
+    if (rawPressure <= 0f) return previousSmoothed.coerceIn(0f, 1f)
+    return (previousSmoothed * 0.55f + rawPressure.coerceIn(0f, 1f) * 0.45f).coerceIn(0f, 1f)
+}
+
+fun isPalmRejectedByStylus(
+    nowMs: Long,
+    lastStylusSeenMs: Long,
+    windowMs: Long = 350L
+): Boolean {
+    if (lastStylusSeenMs <= 0L) return false
+    val elapsed = nowMs - lastStylusSeenMs
+    return elapsed in 0L until windowMs
+}
+
+fun isMultiTouchCooldownActive(
+    nowMs: Long,
+    lastMultiTouchEndMs: Long,
+    cooldownMs: Long = 240L
+): Boolean {
+    if (lastMultiTouchEndMs <= 0L) return false
+    val elapsed = nowMs - lastMultiTouchEndMs
+    return elapsed in 0L until cooldownMs
+}
+
+fun computePaginatedPinchTransform(
+    currentScale: Float,
+    currentOffset: Offset,
+    zoomChange: Float,
+    panChange: Offset,
+    centroid: Offset,
+    viewportSize: Size,
+    minScale: Float = 0.85f,
+    maxScale: Float = 8f
+): ViewportTransformResult {
+    val safeCurrentScale = if (currentScale > 0f) currentScale else 1f
+    val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+    val newScale = (safeCurrentScale * safeZoom).coerceIn(minScale, maxScale)
+
+    if (newScale <= 1f) {
+        return ViewportTransformResult(
+            scale = newScale,
+            offset = Offset.Zero,
+            verticalScrollDelta = -panChange.y
+        )
+    }
+
+    val effectiveZoom = newScale / safeCurrentScale
+    val center = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
+    val focal = centroid - center
+    val rawOffset = focal + (currentOffset - focal) * effectiveZoom + panChange
+
+    val maxX = (viewportSize.width * (newScale - 1f)) / 2f
+    val maxY = (viewportSize.height * (newScale - 1f)) / 2f
+    val clampedX = rawOffset.x.coerceIn(-maxX, maxX)
+    val clampedY = rawOffset.y.coerceIn(-maxY, maxY)
+    val overflowY = rawOffset.y - clampedY
+    val scrollDelta = -overflowY / newScale
+
+    return ViewportTransformResult(
+        scale = newScale,
+        offset = Offset(clampedX, clampedY),
+        verticalScrollDelta = scrollDelta
+    )
+}
+
+fun computeInfinitePinchTransform(
+    currentZoom: Float,
+    currentPan: Offset,
+    zoomChange: Float,
+    panChange: Offset,
+    centroid: Offset,
+    minZoom: Float = 0.1f,
+    maxZoom: Float = 50f
+): Pair<Offset, Float> {
+    val safeCurrentZoom = if (currentZoom > 0f) currentZoom else 1f
+    val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+    val newZoom = (safeCurrentZoom * safeZoom).coerceIn(minZoom, maxZoom)
+    val factor = newZoom / safeCurrentZoom
+    val newPan = centroid + (currentPan - centroid) * factor + panChange
+    return newPan to newZoom
+}

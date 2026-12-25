@@ -3,6 +3,7 @@ package com.midknight.pixelnotes.domain
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import kotlin.math.hypot
 
 data class PointData(val x: Float, val y: Float, val p: Float = 1f)
 
@@ -16,7 +17,7 @@ data class StrokeData(
 ) {
     @Transient
     private var memoizedPath: Path? = null
-    
+
     @Transient
     private var memoizedBounds: Rect? = null
 
@@ -31,13 +32,15 @@ data class StrokeData(
 
     fun toPath(): Path {
         memoizedPath?.let { return it }
-        
+
         val path = Path()
         if (points.isEmpty()) return path
 
         path.moveTo(points.first().x, points.first().y)
 
-        if (points.size <= 10 || points.size == 37) {
+        if (points.size == 1) {
+            path.lineTo(points.first().x + 0.01f, points.first().y)
+        } else if (shapeType != 0) {
             for (i in 1 until points.size) {
                 path.lineTo(points[i].x, points[i].y)
             }
@@ -57,25 +60,30 @@ data class StrokeData(
             }
             path.lineTo(prevX, prevY)
         }
-        
+
         memoizedPath = path
         return path
     }
 
     fun toPressurePath(): Path {
         memoizedPressurePath?.let { return it }
-        
+
         val path = Path()
-        
+        val minStep = maxOf(0.8f, strokeWidth * 0.12f)
         val filtered = mutableListOf<PointData>()
         if (points.isNotEmpty()) {
-            filtered.add(points[0])
+            filtered.add(points.first())
+            var lastKept = points.first()
             for (i in 1 until points.size) {
-                val p1 = points[i-1]
-                val p2 = points[i]
-                // Only add points that have moved enough to have a direction
-                if (kotlin.math.hypot(p2.x - p1.x, p2.y - p1.y) > 0.001f || i == points.size - 1) {
-                    filtered.add(p2)
+                val candidate = points[i]
+                val dist = hypot(candidate.x - lastKept.x, candidate.y - lastKept.y)
+                if (dist >= minStep || i == points.lastIndex) {
+                    if (i == points.lastIndex && dist < 0.001f && filtered.size > 1) {
+                        filtered[filtered.lastIndex] = candidate
+                    } else {
+                        filtered.add(candidate)
+                        lastKept = candidate
+                    }
                 }
             }
         }
@@ -83,7 +91,7 @@ data class StrokeData(
         if (filtered.size < 2) {
             if (filtered.size == 1) {
                 val p = filtered[0]
-                val r = (strokeWidth * (if (p.p <= 0.2f) 0.2f else p.p)) / 2f
+                val r = (strokeWidth * mapStylusPressure(p.p)) / 2f
                 path.addOval(Rect(p.x - r, p.y - r, p.x + r, p.y + r))
             }
             memoizedPressurePath = path
@@ -92,37 +100,41 @@ data class StrokeData(
 
         val leftPoints = mutableListOf<Offset>()
         val rightPoints = mutableListOf<Offset>()
-        
         var lastNx = 0f
-        var lastNy = 0f
+        var lastNy = 1f
 
         for (i in filtered.indices) {
             val curr = filtered[i]
             val prev = if (i > 0) filtered[i - 1] else null
-            val next = if (i < filtered.size - 1) filtered[i + 1] else null
+            val next = if (i < filtered.lastIndex) filtered[i + 1] else null
 
-            var dx: Float
-            var dy: Float
-            
-            if (prev != null && next != null) {
-                dx = next.x - prev.x
-                dy = next.y - prev.y
-            } else if (next != null) {
-                dx = next.x - curr.x
-                dy = next.y - curr.y
-            } else {
-                dx = curr.x - prev!!.x
-                dy = curr.y - prev.y
+            var tx = 0f
+            var ty = 0f
+            if (prev != null) {
+                val dx1 = curr.x - prev.x
+                val dy1 = curr.y - prev.y
+                val m1 = hypot(dx1, dy1)
+                if (m1 > 0.0001f) {
+                    tx += dx1 / m1
+                    ty += dy1 / m1
+                }
+            }
+            if (next != null) {
+                val dx2 = next.x - curr.x
+                val dy2 = next.y - curr.y
+                val m2 = hypot(dx2, dy2)
+                if (m2 > 0.0001f) {
+                    tx += dx2 / m2
+                    ty += dy2 / m2
+                }
             }
 
-            val mag = kotlin.math.hypot(dx, dy)
-            
+            val mag = hypot(tx, ty)
             val nx: Float
             val ny: Float
-            
-            if (mag > 0.000001f) {
-                nx = -dy / mag
-                ny = dx / mag
+            if (mag > 0.0001f) {
+                nx = -ty / mag
+                ny = tx / mag
                 lastNx = nx
                 lastNy = ny
             } else {
@@ -130,10 +142,7 @@ data class StrokeData(
                 ny = lastNy
             }
 
-            // More generous pressure: ensure USI 2.0 low pressure is still very visible
-            val pressureValue = if (curr.p <= 0.1f) 0.3f else if (curr.p < 0.2f) 0.4f else curr.p
-            val r = (strokeWidth * pressureValue) / 2f
-
+            val r = (strokeWidth * mapStylusPressure(curr.p)) / 2f
             leftPoints.add(Offset(curr.x + nx * r, curr.y + ny * r))
             rightPoints.add(Offset(curr.x - nx * r, curr.y - ny * r))
         }
@@ -143,10 +152,8 @@ data class StrokeData(
         path.moveTo(leftPoints[0].x, leftPoints[0].y)
         for (i in 1 until leftPoints.size) {
             val p = leftPoints[i]
-            val prev = leftPoints[i-1]
-            val midX = (p.x + prev.x) / 2f
-            val midY = (p.y + prev.y) / 2f
-            path.quadraticTo(prev.x, prev.y, midX, midY)
+            val prev = leftPoints[i - 1]
+            path.quadraticTo(prev.x, prev.y, (p.x + prev.x) / 2f, (p.y + prev.y) / 2f)
         }
         path.lineTo(leftPoints.last().x, leftPoints.last().y)
 
@@ -154,22 +161,18 @@ data class StrokeData(
         path.lineTo(rp[0].x, rp[0].y)
         for (i in 1 until rp.size) {
             val p = rp[i]
-            val prev = rp[i-1]
-            val midX = (p.x + prev.x) / 2f
-            val midY = (p.y + prev.y) / 2f
-            path.quadraticTo(prev.x, prev.y, midX, midY)
+            val prev = rp[i - 1]
+            path.quadraticTo(prev.x, prev.y, (p.x + prev.x) / 2f, (p.y + prev.y) / 2f)
         }
         path.lineTo(rp.last().x, rp.last().y)
-        
         path.close()
-        
-        // Add rounded caps for low point counts or start/end
+
         val startP = filtered.first()
-        val startR = (strokeWidth * (if (startP.p <= 0.1f) 0.3f else startP.p)) / 2f
+        val startR = (strokeWidth * mapStylusPressure(startP.p)) / 2f
         path.addOval(Rect(startP.x - startR, startP.y - startR, startP.x + startR, startP.y + startR))
-        
+
         val endP = filtered.last()
-        val endR = (strokeWidth * (if (endP.p <= 0.1f) 0.3f else endP.p)) / 2f
+        val endR = (strokeWidth * mapStylusPressure(endP.p)) / 2f
         path.addOval(Rect(endP.x - endR, endP.y - endR, endP.x + endR, endP.y + endR))
 
         memoizedPressurePath = path
@@ -178,7 +181,7 @@ data class StrokeData(
 
     fun getBounds(): Rect {
         memoizedBounds?.let { return it }
-        
+
         if (points.isEmpty()) return Rect.Zero
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
