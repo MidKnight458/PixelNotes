@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.features.appearance.NotesViewMode
 import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 
 @Composable
@@ -46,7 +48,8 @@ fun FolderCard(
     onLongClick: () -> Unit,
     onPositioned: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    viewMode: NotesViewMode = NotesViewMode.GRID
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -70,6 +73,12 @@ fun FolderCard(
     } else {
         null
     }
+    val isCompact = viewMode == NotesViewMode.COMPACT_GRID || viewMode == NotesViewMode.COMPACT_LIST
+    val shape = if (isCompact) RoundedCornerShape(14.dp) else MaterialTheme.shapes.large
+    val horizontalPad = if (isCompact) 12.dp else 18.dp
+    val verticalPad = if (isCompact) 10.dp else 16.dp
+    val iconBoxSize = if (isCompact) 32.dp else 40.dp
+    val iconSize = if (isCompact) 18.dp else 22.dp
 
     Card(
         modifier = modifier
@@ -77,7 +86,7 @@ fun FolderCard(
             .scale(scale)
             .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
             .semantics { selected = isSelected }
-            .clip(MaterialTheme.shapes.large)
+            .clip(shape)
             .clickable(
                 enabled = enabled,
                 onClick = {
@@ -85,20 +94,20 @@ fun FolderCard(
                     onClick()
                 }
             ),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = border
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
+                .padding(horizontal = horizontalPad, vertical = verticalPad),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(iconBoxSize)
                     .clip(MaterialTheme.shapes.small)
                     .background(
                         if (isSelected) {
@@ -113,12 +122,12 @@ fun FolderCard(
                     imageVector = if (isSelected) Icons.Default.Check else Icons.Default.Folder,
                     contentDescription = if (isSelected) "Selected" else null,
                     tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else contentColor,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(iconSize)
                 )
             }
             Text(
                 text = folder.name,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

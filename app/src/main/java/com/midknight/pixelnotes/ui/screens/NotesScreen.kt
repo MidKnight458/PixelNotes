@@ -43,7 +43,9 @@ import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AllOut
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
@@ -56,6 +58,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
@@ -63,8 +66,12 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -109,6 +116,7 @@ import coil.compose.AsyncImage
 import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.features.appearance.NotesViewMode
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateBanner
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
@@ -157,6 +165,8 @@ fun NotesScreen(
     onRefreshUpdates: () -> Unit = {},
     showNavigationMenuButton: Boolean = true,
     showSupporterBadge: Boolean = false,
+    viewMode: NotesViewMode = NotesViewMode.GRID,
+    onViewModeChange: (NotesViewMode) -> Unit = {},
     viewModel: NotesViewModel
 ) {
     val context = LocalContext.current
@@ -758,25 +768,37 @@ fun NotesScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (currentFolder != "All Notes") {
-                            AssistChip(
-                                onClick = {
-                                    val parent = when {
-                                        currentFolder == "Trash" -> "All Notes"
-                                        currentFolder.contains("/") -> currentFolder.substringBeforeLast("/")
-                                        else -> "All Notes"
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (currentFolder != "All Notes") {
+                                AssistChip(
+                                    onClick = {
+                                        val parent = when {
+                                            currentFolder == "Trash" -> "All Notes"
+                                            currentFolder.contains("/") -> currentFolder.substringBeforeLast("/")
+                                            else -> "All Notes"
+                                        }
+                                        onFolderSelected(parent)
+                                    },
+                                    label = {
+                                        Text(if (currentFolder == "Trash") "All Notes" else "Back")
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
-                                    onFolderSelected(parent)
-                                },
-                                label = {
-                                    Text(if (currentFolder == "Trash") "All Notes" else "Back")
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                )
+                            }
+                            NotesViewModeButton(
+                                currentMode = viewMode,
+                                onModeSelected = { mode ->
+                                    haptic.click()
+                                    onViewModeChange(mode)
                                 }
                             )
                         }
@@ -869,9 +891,21 @@ fun NotesScreen(
                                 } else {
                                     emptyList()
                                 }
+                                val gridColumns = when (viewMode) {
+                                    NotesViewMode.GRID -> GridCells.Adaptive(minSize = 175.dp)
+                                    NotesViewMode.COMPACT_GRID -> GridCells.Adaptive(minSize = 112.dp)
+                                    NotesViewMode.LIST -> GridCells.Fixed(1)
+                                    NotesViewMode.COMPACT_LIST -> GridCells.Fixed(1)
+                                }
+                                val gridSpacing = when (viewMode) {
+                                    NotesViewMode.GRID -> 14.dp
+                                    NotesViewMode.COMPACT_GRID -> 10.dp
+                                    NotesViewMode.LIST -> 10.dp
+                                    NotesViewMode.COMPACT_LIST -> 6.dp
+                                }
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(minSize = 200.dp),
+                                    columns = gridColumns,
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(
                                         start = 16.dp,
@@ -879,8 +913,8 @@ fun NotesScreen(
                                         top = 8.dp,
                                         bottom = 96.dp
                                     ),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                                    verticalArrangement = Arrangement.spacedBy(gridSpacing)
                                 ) {
                                     items(targetFolders, key = { it.path }) { folderItem ->
                                         FolderCard(
@@ -897,7 +931,8 @@ fun NotesScreen(
                                             },
                                             onLongClick = {},
                                             onPositioned = { rect -> folderBounds[folderItem.path] = rect },
-                                            enabled = !isGestureActive && !isGuardActive
+                                            enabled = !isGestureActive && !isGuardActive,
+                                            viewMode = viewMode
                                         )
                                     }
                                     items(targetNotes, key = { it.note.id }) { noteWP ->
@@ -915,7 +950,8 @@ fun NotesScreen(
                                             },
                                             onLongClick = {},
                                             onPositioned = { rect -> noteBounds[noteWP.note.id] = rect },
-                                            enabled = !isGestureActive && !isGuardActive
+                                            enabled = !isGestureActive && !isGuardActive,
+                                            viewMode = viewMode
                                         )
                                     }
                                 }
@@ -955,6 +991,64 @@ fun NotesScreen(
             onLocalRestore = onLocalRestore,
             showSupporterBadge = showSupporterBadge
         )
+    }
+}
+
+@Composable
+fun NotesViewModeButton(
+    currentMode: NotesViewMode,
+    onModeSelected: (NotesViewMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentIcon = when (currentMode) {
+        NotesViewMode.GRID -> Icons.Default.GridView
+        NotesViewMode.COMPACT_GRID -> Icons.Default.Apps
+        NotesViewMode.LIST -> Icons.Default.ViewAgenda
+        NotesViewMode.COMPACT_LIST -> Icons.Default.ViewHeadline
+    }
+
+    Box(modifier = modifier) {
+        ExpressiveIconButton(
+            icon = currentIcon,
+            contentDescription = "Change view (${currentMode.label})",
+            tooltip = "View: ${currentMode.label}",
+            onClick = { expanded = true },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            size = 40.dp
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            NotesViewMode.entries.forEach { mode ->
+                val icon = when (mode) {
+                    NotesViewMode.GRID -> Icons.Default.GridView
+                    NotesViewMode.COMPACT_GRID -> Icons.Default.Apps
+                    NotesViewMode.LIST -> Icons.Default.ViewAgenda
+                    NotesViewMode.COMPACT_LIST -> Icons.Default.ViewHeadline
+                }
+                val isSelected = mode == currentMode
+                DropdownMenuItem(
+                    text = { Text(mode.label) },
+                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    trailingIcon = {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onModeSelected(mode)
+                    }
+                )
+            }
+        }
     }
 }
 

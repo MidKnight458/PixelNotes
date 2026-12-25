@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllOut
 import androidx.compose.material.icons.filled.Check
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
+import com.midknight.pixelnotes.features.appearance.NotesViewMode
 import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 
 @Composable
@@ -53,7 +55,8 @@ fun NoteCard(
     onLongClick: () -> Unit,
     onPositioned: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    viewMode: NotesViewMode = NotesViewMode.GRID
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -102,6 +105,11 @@ fun NoteCard(
         note.isInfinite -> Icons.Default.AllOut
         else -> Icons.Default.Description
     }
+    val shape = when (viewMode) {
+        NotesViewMode.COMPACT_LIST -> RoundedCornerShape(14.dp)
+        NotesViewMode.COMPACT_GRID -> RoundedCornerShape(16.dp)
+        else -> MaterialTheme.shapes.large
+    }
 
     Card(
         modifier = modifier
@@ -109,7 +117,7 @@ fun NoteCard(
             .scale(scale)
             .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
             .semantics { selected = isSelected }
-            .clip(MaterialTheme.shapes.large)
+            .clip(shape)
             .clickable(
                 enabled = enabled,
                 onClick = {
@@ -117,103 +125,273 @@ fun NoteCard(
                     onClick()
                 }
             ),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = border
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Text(
-                    text = note.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                )
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Selected",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(15.dp)
-                        )
+        when (viewMode) {
+            NotesViewMode.GRID -> Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Text(
+                        text = note.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    )
+                    if (isSelected) {
+                        SelectedCheckBadge()
+                    } else {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraSmall,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = typeIcon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = typeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
-                } else {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraSmall,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
-                    ) {
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (pageCount == 1) "1 page" else "$pageCount pages",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = secondaryTextColor
+                    )
+                    if (audioCount > 0) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = typeIcon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(13.dp)
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = "$audioCount audio clips",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = typeLabel,
+                                text = audioCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = secondaryTextColor
                             )
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
                 Text(
-                    text = if (pageCount == 1) "1 page" else "$pageCount pages",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = note.date,
+                    style = MaterialTheme.typography.labelSmall,
                     color = secondaryTextColor
                 )
-                if (audioCount > 0) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
+            }
+
+            NotesViewMode.COMPACT_GRID -> Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = typeIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    if (isSelected) {
+                        SelectedCheckBadge(small = true)
+                    } else if (audioCount > 0) {
                         Icon(
                             imageVector = Icons.Default.Mic,
                             contentDescription = "$audioCount audio clips",
                             tint = MaterialTheme.colorScheme.tertiary,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text(
-                            text = audioCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = secondaryTextColor
+                    }
+                }
+                Text(
+                    text = note.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${pageCount}p · ${note.date}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            NotesViewMode.LIST -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                val firstPage = noteWithPages.pages.firstOrNull()
+                if (firstPage != null && !note.isInfinite) {
+                    PageThumbnailPreview(
+                        page = firstPage,
+                        renderBackgroundImage = note.pdfPath == null,
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 62.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 44.dp, height = 62.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = typeIcon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = note.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "$typeLabel · ${if (pageCount == 1) "1 page" else "$pageCount pages"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = secondaryTextColor
+                        )
+                        if (audioCount > 0) {
+                            Icon(
+                                imageVector = Icons.Default.Mic,
+                                contentDescription = "$audioCount audio clips",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = note.date,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryTextColor
+                    )
+                }
+
+                if (isSelected) {
+                    SelectedCheckBadge()
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = note.date,
-                style = MaterialTheme.typography.labelSmall,
-                color = secondaryTextColor
-            )
+            NotesViewMode.COMPACT_LIST -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Default.Check else typeIcon,
+                        contentDescription = if (isSelected) "Selected" else null,
+                        tint = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Text(
+                    text = note.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${pageCount}p · ${note.date}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = secondaryTextColor,
+                    maxLines = 1
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun SelectedCheckBadge(small: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .size(if (small) 18.dp else 24.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Check,
+            contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(if (small) 12.dp else 15.dp)
+        )
     }
 }

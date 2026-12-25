@@ -37,6 +37,10 @@ class AppAppearanceViewModel(
         update { it.copy(hasCompletedOnboarding = true) }
     }
 
+    fun setNotesViewMode(mode: NotesViewMode) {
+        update { it.copy(notesViewMode = mode) }
+    }
+
     private fun update(transform: (AppAppearanceState) -> AppAppearanceState) {
         val next = transform(_state.value)
         store.write(next)

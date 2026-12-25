@@ -552,6 +552,8 @@ class MainActivity : ComponentActivity() {
                                         onDismissUpdateBanner = { updateController.dismissBanner() },
                                         onRefreshUpdates = { updateController.checkForUpdate(silent = true) },
                                         showSupporterBadge = appearanceState.showSupporterBadge,
+                                        viewMode = appearanceState.notesViewMode,
+                                        onViewModeChange = { appAppearanceViewModel.setNotesViewMode(it) },
                                         viewModel = viewModel
                                     )
                                     1 -> DrawingScreen(

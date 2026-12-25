@@ -33,13 +33,26 @@ enum class AppColorPalette(
     }
 }
 
+enum class NotesViewMode(val key: String, val label: String) {
+    GRID("grid", "Grid"),
+    COMPACT_GRID("compact_grid", "Small grid"),
+    LIST("list", "List"),
+    COMPACT_LIST("compact_list", "Compact list");
+
+    companion object {
+        fun fromKey(key: String?): NotesViewMode =
+            entries.firstOrNull { it.key == key } ?: GRID
+    }
+}
+
 data class AppAppearanceState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val followSystemColors: Boolean = true,
     val pitchBlackAmoled: Boolean = false,
     val colorPalette: AppColorPalette = AppColorPalette.COBALT_BLUE,
     val showSupporterBadge: Boolean = false,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val notesViewMode: NotesViewMode = NotesViewMode.GRID
 ) {
     fun settingsSummary(supportsDynamicColor: Boolean): String {
         val parts = mutableListOf(themeMode.label)
