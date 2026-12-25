@@ -15,6 +15,7 @@
 local.properties
 secrets.properties
 keystore.properties
+app/google-services.json
 
 *.jks
 *.keystore
