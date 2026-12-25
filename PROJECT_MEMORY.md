@@ -5,56 +5,63 @@ Living memory document maintained across sessions to keep context compact and ac
 ## Current State
 - **Repository:** `https://github.com/MidKnight458/PixelNotes`
 - **Package / Application ID:** `com.midknight.pixelnotes`
-- **Current Release:** `v1.5.0` (`versionCode = 12`, `versionName = "1.5.0"`)
-- **Verification Status:** `23/23` unit & Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors.
-- **Previous Release:** `v1.4.2-beta` (`versionCode = 11`)
+- **Current Release:** `v1.6.0` (`versionCode = 13`, `versionName = "1.6.0"`)
+- **Previous Releases:** `v1.5.0` (`versionCode = 12`), `v1.4.2-beta` (`versionCode = 11`)
+- **Verification Status:** `50/50` unit, security, geometry, and Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors; zero comments in new/rewritten Kotlin files.
 - **Min / Target / Compile SDK:** `29` / `36` / `36`
-- **Stack:** Kotlin `2.2.10`, Jetpack Compose BOM `2026.02.01`, Material 3 Expressive, AGP `9.3.1`, Gradle `9.5.0`, Room `2.8.4` (DB v15), Gson `2.10.1`, Coil `2.6.0`, Credentials `1.6.0`, Google Drive API v3.
+- **Stack:** Kotlin `2.2.10`, Jetpack Compose BOM `2026.02.01`, Material 3 `1.4.0` + `material3-window-size-class:1.4.0`, AGP `9.3.1`, Gradle `9.5.0`, Room `2.8.4` (DB v15), Gson `2.10.1`, Coil `2.6.0`, Credentials `1.6.0`, Google Drive API v3.
 
 ## Architecture Map
-- **Entry & Shell:** `MainActivity.kt` (single Activity, integer screen routing: `0` = `NotesScreen`, `1` = `DrawingScreen`, `2` = `SettingsScreen`, `PredictiveBackHandler`, shell-level `AppUpdateDialog` host, `ON_RESUME` permission refresh).
-- **Screens:**
-  - `ui/screens/NotesScreen.kt`: home library grid, swipe-to-select, search bar, profile/sync dialog, `AppUpdateBanner`, `PullToRefreshBox`.
-  - `ui/screens/DrawingScreen.kt`: A4 virtual-paginated editor + 50x Infinite Canvas editor, floating toolbars, paper styles, color picker, text editor dialog.
-  - `ui/screens/SettingsScreen.kt`: scrollable `LazyColumn` hosting `AppUpdateSettingsCard`, storage orphan cleanup, and custom font manager.
-- **ViewModels:**
-  - `ui/viewmodels/NotesViewModel.kt` (1,597 lines): notes, folders, drawing tools, undo/redo, audio recording/playback, PDF import, `.pxnote` import/export, local backup, Google Drive sync/merge.
-  - `features/updates/presentation/AppUpdateViewModel.kt`: owns `AppUpdateController` lifecycle and exposes `StateFlow<AppUpdateState>`.
+- **Entry & Shell:** `MainActivity.kt` (single Activity, adaptive `PermanentNavigationDrawer` on `WindowWidthSizeClass.Expanded` vs `ModalNavigationDrawer`, `PredictiveBackHandler`, shell-level `AppUpdateDialog` host, `ON_RESUME` permission refresh, `MorphingLoaderOverlay`).
+- **Theme System (`ui/theme/`):**
+  - `Color.kt`: full Material 3 light/dark semantic color roles (`surfaceContainer*`, `tertiary`, `outlineVariant`, `errorContainer`, etc.).
+  - `Type.kt`: complete `PixelNotesTypography` scale.
+  - `Shape.kt`: coherent `PixelNotesShapes` (`8/12/16/24/28.dp`).
+  - `Motion.kt`: `PixelNotesMotion` spring specs (used because `MaterialExpressiveTheme`/`motionScheme` are `internal` in stable `material3:1.4.0`).
+  - `Theme.kt`: `PixelNotesTheme` with dynamic color support (API 31+) and edge-to-edge light/dark system bar appearance.
+- **Screens (`ui/screens/`):**
+  - `NotesScreen.kt`: M3 pill search bar, folder header + count summary + back chip, empty state with quick create CTA, labeled FAB action pills, clean `ProfileDialog`, swipe-to-select + 60fps autoscroll, `PullToRefreshBox`, `AppUpdateBanner`.
+  - `DrawingScreen.kt`: cached `PdfPageBackground` (`PdfBitmapCache`), tappable rename note dialog, real Undo/Redo enabled states, working Save/Share PDF and `.pxnote` export menu, `RECORD_AUDIO` permission launcher + `AudioRecordingBar` + `FloatingAudioPlayer`, wired selection context menu, `SingleChoiceSegmentedButtonRow` + `SegmentedButton` tool options, page reorder Up/Down controls.
+  - `SettingsScreen.kt`: calm grouped M3 containers hosting `AppUpdateSettingsCard`, Storage Management orphan cleanup, and Custom Fonts manager.
+- **Components (`ui/components/`):**
+  - `ExpressiveComponents.kt`: real M3 `Button`, `FilledIconButton`, `FilledIconToggleButton`, `FloatingActionButton`, `ExtendedFloatingActionButton` with spring corner feedback, native ripple, TalkBack semantics, and non-deprecated `TooltipAnchorPosition.Above`.
+  - `AudioNoteOverlay.kt`: `AudioRecordingBar` and `FloatingAudioPlayer` (wrapping `AudioPlayerSlider` / `WavySlider`).
+  - `MorphingLoader.kt`: `MorphingLoaderIndicator` and single-scrim `MorphingLoaderOverlay`.
+  - `NoteCard.kt`, `FolderCard.kt`: semantic containers with selection check badges, `semantics { selected }`, canvas/PDF/audio badges.
+  - `SideMenu.kt`: official `NavigationDrawerItem` rows supporting both modal and permanent drawer sheets.
+  - `DrawingCanvas.kt`: unified stylus + full single-finger tool engine (Pen, Highlighter, Normal/Stroke Eraser, Text, Selection/Resize/Move/Context Menu) sharing `DrawingGeometry.kt` helpers.
+- **Domain & Security (`domain/`):**
+  - `ZipSecurity.kt`: Zip Slip canonical boundary checks, filename sanitization, bounded stream copying, archive pre-validation.
+  - `DrawingGeometry.kt`: stroke eraser hit-testing, selection corner/box hit-testing, audio duration formatting.
+  - `PdfBitmapCache.kt`: LRU bitmap cache for PDF page rendering with `.use {}` FD closing.
+  - `CloudSyncManager.kt`: staging-first safe backup extraction (never wipes local data on invalid/malicious ZIP).
+  - `SingleNotePackage.kt`: safe `.pxnote` export (sanitized filename in `cacheDir/pxnotes/`) and Zip Slip-protected import.
+  - `PdfExporter.kt`: safe filename handling and `.use {}` FD closing.
 - **Auto-Updater Module (`features/updates/`):**
-  - `domain/AppUpdateInfo.kt`: `AppVersion`, `AppUpdateInfo`, `ApkInstallLaunchResult`, `UpdateCacheCleanupResult`, `UpdateDownloadCancelledException`, `UpdateDownloadCancelToken`.
-  - `data/UpdateHttpClient.kt`: `UpdateHttpClient` / `UpdateHttpResponse` interfaces + `JavaNetUpdateHttpClient` (`HttpURLConnection`, `instanceFollowRedirects = false`).
-  - `data/AppUpdatePlatformBridge.kt`: `AndroidAppUpdatePlatformBridge` (API 33+ `PackageInfoFlags`, API 26+ `canRequestPackageInstalls`, `ACTION_MANAGE_UNKNOWN_APP_SOURCES`, `FileProvider` APK installer, trusted external URL launcher, network check).
-  - `data/GitHubUpdateService.kt`: GitHub Releases latest endpoint, strict HTTPS/host/redirect allowlist (`github.com`, `api.github.com`, `*.githubusercontent.com`, max 5 hops), 250 MB cap, sanitized filename + canonical path boundary check, atomic `.part` -> `.apk` and `.tmp` -> `update_meta.json`, 7-day cache cleanup, injectable test hooks.
-  - `presentation/AppUpdatePreferencesStore.kt`: dedicated `pixel_notes_update_prefs` `SharedPreferences` isolated from `pixel_notes_prefs`.
-  - `presentation/AppUpdateState.kt`: immutable UI state with computed `hasUpdate`, `isReadyToInstall`, `downloadPercent`.
-  - `presentation/AppUpdateController.kt`: initialization, single silent check, background auto-download, epoch + cancel token tracking, ~100ms throttled progress, one-shot `pendingInstallPromptTag` per release tag.
-  - `ui/AppUpdateDialog.kt`, `ui/AppUpdateBanner.kt`, `ui/AppUpdateSettingsCard.kt`: Material 3 Expressive update UI.
-- **Database (`data/`):** Room v15 (`pixel_notes_database`), entities `Note`, `PageEntity`, `FolderEntity`, `CustomFont`, WAL backup snapshots via `VACUUM INTO`.
+  - `domain/AppUpdateInfo.kt`, `data/UpdateHttpClient.kt`, `data/AppUpdatePlatformBridge.kt`, `data/GitHubUpdateService.kt`, `presentation/AppUpdatePreferencesStore.kt`, `presentation/AppUpdateState.kt`, `presentation/AppUpdateController.kt`, `presentation/AppUpdateViewModel.kt`, `ui/AppUpdateDialog.kt`, `ui/AppUpdateBanner.kt`, `ui/AppUpdateSettingsCard.kt`.
+- **Database (`data/`):** Room v15 (`pixel_notes_database`) with safe cache-confined `createBackupSnapshot` (`VACUUM INTO` + checkpoint copy fallback for older SQLite).
 - **Storage & FileProvider (`res/xml/file_paths.xml`):**
   - Internal files: `audio_notes/`, `custom_fonts/`, `imported_pdfs/`, `inserted_images/`.
-  - Cache files exposed via `${applicationId}.fileprovider`: `pdfs/` (`shared_pdfs`), `pixelnotes_updates/` (`app_updates`).
+  - Cache files exposed via `${applicationId}.fileprovider`: `pdfs/` (`shared_pdfs`), `pxnotes/` (`shared_pxnotes`), `pixelnotes_updates/` (`app_updates`).
 - **Preferences:**
   - `pixel_notes_prefs`: user auth profile, recent colors, eraser width (cleared on `signOut()`).
   - `pixel_notes_update_prefs`: `auto_download_enabled` (survives account switches and `signOut()`).
 
-## Known Technical Debt & Bugs (Backlog)
-- **Security — Zip Slip Validation:** `CloudSyncManager.extractBackupZip`, `SingleNotePackage.importNote`, and `NotesViewModel.mergeCloudData` extract ZIP entries without canonical path boundary verification.
-- **Bug — Editor Export Menu:** `DrawingScreen.kt` lines 382–397 use `Uri.parse("content://fake")` and non-null assertion `selectedNoteWithPages!!`.
-- **Performance — PDF Caching:** `PdfPageBackground` re-opens `PdfRenderer` per render without an LRU bitmap cache or explicit bitmap recycling.
-- **UX — Audio UI:** Recording/playback logic in `NotesViewModel` and `AudioPlayerSlider` exist, but UI controls are not wired into `DrawingScreen`.
-- **UX — Finger Drawing Modes:** Finger input in `DrawingCanvas` only draws strokes (ignores Text, Selection, and Stroke Eraser tools).
-- **Architecture — Monolithic ViewModel:** `NotesViewModel` (1,597 lines) holds `Context` and mixes DB, media, sync, and editor logic; consider splitting by domain.
+## Remaining Technical Debt & Backlog
+- **Architecture — Monolithic ViewModel:** `NotesViewModel` mixes DB, media, sync, and editor state; split into focused ViewModels/repositories over time.
 - **Build — Release Optimization:** `buildTypes.release` sets `optimization.enable = false`; add R8 keep rules for Gson/Room/Drive models before enabling shrinking.
+- **Features — Canvas Layers & OCR:** Multi-layer canvas support, Lasso grouping, handwriting search/OCR.
+- **Design Upgrade Opportunity:** When upgrading Compose BOM to include `material3:1.5.0+` stable, evaluate adopting native `MaterialExpressiveTheme`, `MotionScheme.expressive()`, and `LoadingIndicator`.
 
 ## Environment & Build Notes
-- **Disk Layout:** 953.9 GB NVMe SSD (`nvme0n1p3` LVM2_member), root LV `ubuntu--vg-ubuntu--lv` currently sized to 100 GB (default Ubuntu installer cap). Expand anytime with `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`.
-- **Local Config Files (gitignored):**
+- **Disk Layout:** 953.9 GB NVMe SSD (`nvme0n1p3` LVM2_member), root LV `ubuntu--vg-ubuntu--lv` sized to 100 GB (expand anytime with `sudo lvextend -l +100%FREE /dev/ubuntu-vg/ubuntu-lv && sudo resize2fs /dev/ubuntu-vg/ubuntu-lv`).
+- **Local Config Files (gitignored, mode `0600`):**
   - `local.properties` (`sdk.dir=/home/midnai/Android/Sdk`).
-  - `keystore.properties` (optional local release signing; falls back to debug signing when absent).
-  - `secrets.properties` (optional `GOOGLE_WEB_CLIENT_ID`; falls back to empty value in `secrets.defaults.properties`).
-- **Release Tooling:** `./scripts/release.sh vX.Y.Z`, authenticated `gh` CLI (`MidKnight458`).
-- **JDK / Android SDK:** OpenJDK 17 (host) + Gradle toolchain JDK 21 (`~/.gradle/jdks`), Android SDK 34/35/36, build-tools 36.0.0.
+  - `keystore.properties` -> `/home/midnai/.android/pixelnotes-release.jks` (`PKCS12`, RSA 4096, alias `pixelnotes`, DN `CN=Pixel Notes, O=MidKnight458`, SHA-1 `f295ba315202586e8b9ee2e1759e913b289e6325`).
+  - `secrets.properties` (`GOOGLE_WEB_CLIENT_ID` for Google Cloud project `pixel-notes-518723`; `client_secret` intentionally not stored).
+- **Release Tooling:** `REQUIRE_RELEASE_SIGNING=1 ./scripts/release.sh vX.Y.Z`, authenticated `gh` CLI (`MidKnight458`).
 
 ## Release History
-- **v1.5.0 (`versionCode = 12`):** Native Android in-app auto-updater using GitHub Releases, Material 3 Expressive update dialog/banner/settings card, pull-to-refresh update check, dedicated update preferences (`pixel_notes_update_prefs`), local release script (`scripts/release.sh`), 22 new unit & Robolectric Compose tests (23 total passing), `lintDebug` clean, `WORKFLOW.md`, `PROJECT_MEMORY.md`, and updated `GEMINI.md` rules.
+- **v1.6.0 (`versionCode = 13`):** Full Material 3 redesign (semantic light/dark color roles, typography, shapes, `PixelNotesMotion`, adaptive `PermanentNavigationDrawer` on Expanded windows, accessible M3 controls, single-scrim `MorphingLoaderOverlay`, segmented tool controls, labeled FAB pills), Zip Slip & backup hardening (`ZipSecurity`, staging-first restore, safe DB snapshot), fixed in-editor PDF/pxnote Save & Share, full finger mode supporting all 5 tools, `PdfBitmapCache` LRU caching, floating audio recording & wavy playback UI wired into `DrawingScreen`, note rename dialog, and expanded suite of **50 passing tests**.
+- **v1.5.0 (`versionCode = 12`):** Native Android in-app auto-updater using GitHub Releases, production release keystore configured, Google Web Client ID configured, local release script, `WORKFLOW.md`, `PROJECT_MEMORY.md`, and updated `GEMINI.md` rules.
 - **v1.4.2-beta (`versionCode = 11`):** Swipe-to-select overhaul, 60fps autoscroll, haptics audit, stability fixes, virtual PDF pagination, Room 2.8.4.
