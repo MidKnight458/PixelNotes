@@ -174,7 +174,10 @@ class NotesViewModelSaveTest {
             savedPagesByNoteId[noteId] = pages
         }
 
+        override suspend fun getNoteBySyncId(syncId: String): Note? = null
+        override suspend fun getNoteWithPagesBySyncId(syncId: String): NoteWithPages? = null
         override fun getAllFolders(): Flow<List<FolderEntity>> = MutableStateFlow(emptyList())
+        override suspend fun getAllFoldersSync(): List<FolderEntity> = emptyList()
         override suspend fun insertFolder(folder: FolderEntity): Long = 1L
         override suspend fun renameFoldersCascade(oldPath: String, newPath: String, newName: String): Int = 1
         override suspend fun renameNotesFolderCascade(oldPath: String, newPath: String): Int = 1

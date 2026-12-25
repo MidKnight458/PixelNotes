@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.midknight.pixelnotes.domain.AudioData
 import com.midknight.pixelnotes.ui.components.AudioRecordingBar
-import com.midknight.pixelnotes.ui.components.FloatingAudioPlayer
+import com.midknight.pixelnotes.ui.components.FloatingAudioMiniPlayer
 import com.midknight.pixelnotes.ui.theme.PixelNotesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -23,37 +23,51 @@ class AudioNoteOverlayUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun recordingBarShowsDurationAndHandlesCancelOrSave() {
+    fun recordingBarShowsDurationPauseAndDiscardConfirmation() {
         var cancelClicks = 0
         var saveClicks = 0
+        var pauseClicks = 0
         composeRule.setContent {
             PixelNotesTheme(dynamicColor = false) {
                 AudioRecordingBar(
                     recordingDurationMs = 12_000L,
                     recordingAmplitude = 8000f,
+                    isPaused = false,
+                    onPauseResume = { pauseClicks += 1 },
                     onCancel = { cancelClicks += 1 },
                     onStopAndSave = { saveClicks += 1 }
                 )
             }
         }
 
-        composeRule.onNodeWithText("Recording 0:12").assertIsDisplayed()
+        composeRule.onNodeWithText("Recording · 0:12").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Pause recording").performClick()
         composeRule.onNodeWithContentDescription("Cancel recording").performClick()
-        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Discard recording?").assertIsDisplayed()
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.onNodeWithText("Done").performClick()
+        assertEquals(1, pauseClicks)
         assertEquals(1, cancelClicks)
         assertEquals(1, saveClicks)
     }
 
     @Test
-    fun floatingAudioPlayerShowsClipsAndPlaybackControls() {
-        val clip = AudioData(id = "a1", uri = "/tmp/a.m4a", x = 0f, y = 0f, durationMs = 65_000L)
+    fun floatingAudioMiniPlayerShowsControlsAndFocusAction() {
+        val clip = AudioData(
+            id = "a1",
+            uri = "/tmp/a.m4a",
+            x = 200f,
+            y = 300f,
+            durationMs = 65_000L,
+            title = "Key formula"
+        )
         var toggleClicks = 0
         var stopClicks = 0
-        var deleteClicks = 0
+        var focusClicks = 0
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             PixelNotesTheme(dynamicColor = false) {
-                FloatingAudioPlayer(
+                FloatingAudioMiniPlayer(
                     audios = listOf(clip),
                     activeAudioId = "a1",
                     isPlaying = true,
@@ -61,20 +75,20 @@ class AudioNoteOverlayUiTest {
                     currentAudioDurationMs = 65_000L,
                     onTogglePlay = { toggleClicks += 1 },
                     onSeek = {},
-                    onStop = { stopClicks += 1 },
-                    onDelete = { deleteClicks += 1 }
+                    onFocus = { focusClicks += 1 },
+                    onStop = { stopClicks += 1 }
                 )
             }
         }
 
         composeRule.mainClock.advanceTimeBy(400L)
-        composeRule.onNodeWithText("Clip 1 · 1:05").assertIsDisplayed()
+        composeRule.onNodeWithText("Key formula").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Pause audio").performClick()
-        composeRule.onNodeWithContentDescription("Delete audio clip").performClick()
+        composeRule.onNodeWithContentDescription("Focus linked object").performClick()
         composeRule.onNodeWithContentDescription("Close audio player").performClick()
         composeRule.mainClock.advanceTimeBy(200L)
         assertEquals(1, toggleClicks)
-        assertEquals(1, deleteClicks)
+        assertEquals(1, focusClicks)
         assertEquals(1, stopClicks)
     }
 }

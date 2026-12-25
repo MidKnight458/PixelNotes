@@ -99,7 +99,8 @@ class EditorAndHomeViewsUiTest {
         composeRule.onNodeWithText("Clear page").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Delete page").performScrollTo().assertIsDisplayed()
 
-        composeRule.onNodeWithText("Copy page").performScrollTo().performClick()
+        composeRule.onNodeWithText("Copy page").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         assertTrue(actions.contains("copy:0"))
 
         composeRule.onNodeWithContentDescription("Collapse pages sidebar").performSemanticsAction(SemanticsActions.OnClick)
