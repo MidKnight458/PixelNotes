@@ -5,25 +5,29 @@ Living memory document maintained across sessions to keep context compact and ac
 ## Current State
 - **Repository:** `https://github.com/MidKnight458/PixelNotes`
 - **Package / Application ID:** `com.midknight.pixelnotes`
-- **Current Release:** `v1.6.1` (`versionCode = 14`, `versionName = "1.6.1"`)
-- **Previous Releases:** `v1.6.0` (`versionCode = 13`), `v1.5.0` (`versionCode = 12`), `v1.4.2-beta` (`versionCode = 11`)
-- **Verification Status:** `55/55` unit, security, geometry, persistence, and Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors; zero comments in new/rewritten Kotlin files.
+- **Current Release:** `v1.7.0` (`versionCode = 15`, `versionName = "1.7.0"`)
+- **Previous Releases:** `v1.6.1` (`versionCode = 14`), `v1.6.0` (`versionCode = 13`), `v1.5.0` (`versionCode = 12`), `v1.4.2-beta` (`versionCode = 11`)
+- **Verification Status:** `69/69` unit, security, geometry, persistence, appearance, and Robolectric Compose UI tests passing; `lintDebug` passing with `0` errors; zero comments in new/rewritten Kotlin files.
 - **Min / Target / Compile SDK:** `29` / `36` / `36`
 - **Stack:** Kotlin `2.2.10`, Jetpack Compose BOM `2026.02.01`, Material 3 `1.4.0` + `material3-window-size-class:1.4.0`, AGP `9.3.1`, Gradle `9.5.0`, Room `2.8.4` (DB v15), Gson `2.10.1`, Coil `2.6.0`, Credentials `1.6.0`, Google Drive API v3.
 
 ## Architecture Map
-- **Entry & Shell:** `MainActivity.kt` (single Activity, adaptive `PermanentNavigationDrawer` on `WindowWidthSizeClass.Expanded` vs `ModalNavigationDrawer`, `PredictiveBackHandler`, shell-level `AppUpdateDialog` host, `ON_RESUME` permission refresh, `MorphingLoaderOverlay`).
+- **Entry & Shell:** `MainActivity.kt` (single Activity, adaptive `PermanentNavigationDrawer` on `WindowWidthSizeClass.Expanded` vs `ModalNavigationDrawer`, `PredictiveBackHandler` supporting Settings sub-screen back navigation, `AppAppearanceViewModel` wiring into `PixelNotesTheme`, shell-level `AppUpdateDialog` host, `ON_RESUME` permission refresh, `MorphingLoaderOverlay`).
+- **Appearance & Supporter Module (`features/appearance/`):**
+  - `AppAppearanceModels.kt`, `AppAppearancePreferencesStore.kt`, `AppAppearanceViewModel.kt`: persisted theme mode (`System`/`Light`/`Dark`), Material You dynamic color toggle, AMOLED pitch black toggle, 8 fixed accent color palettes, Google One–style supporter ring flag, onboarding completion flag, and `PAYPAL_SUPPORT_URL`.
 - **Theme System (`ui/theme/`):**
-  - `Color.kt`: full Material 3 light/dark semantic color roles (`surfaceContainer*`, `tertiary`, `outlineVariant`, `errorContainer`, etc.).
+  - `Color.kt`: full Material 3 light/dark semantic color roles plus `colorSchemeForPalette()` for all 8 fixed palettes (`Cobalt Blue`, `Indigo`, `Violet`, `Crimson Rose`, `Terracotta`, `Amber Gold`, `Emerald`, `Ocean Teal`) and `applyPitchBlackAmoled()`.
   - `Type.kt`: complete `PixelNotesTypography` scale.
   - `Shape.kt`: coherent `PixelNotesShapes` (`8/12/16/24/28.dp`).
   - `Motion.kt`: `PixelNotesMotion` spring specs (used because `MaterialExpressiveTheme`/`motionScheme` are `internal` in stable `material3:1.4.0`).
-  - `Theme.kt`: `PixelNotesTheme` with dynamic color support (API 31+) and edge-to-edge light/dark system bar appearance.
+  - `Theme.kt`: `PixelNotesTheme` supporting `AppAppearanceState` (`System`/`Light`/`Dark`, dynamic color on API 31+, 8 fixed palettes, true `#000000` AMOLED dark mode) and edge-to-edge light/dark system bar appearance.
 - **Screens (`ui/screens/`):**
-  - `NotesScreen.kt`: M3 pill search bar, folder header + count summary + back chip, empty state with quick create CTA, labeled FAB action pills, clean `ProfileDialog`, swipe-to-select + 60fps autoscroll, `PullToRefreshBox`, `AppUpdateBanner`.
+  - `NotesScreen.kt`: M3 pill search bar with `SupporterAvatar`, folder header + count summary + back chip, empty state with quick create CTA, labeled FAB action pills, clean `ProfileDialog` with `SupporterAvatar`, swipe-to-select + 60fps autoscroll, `PullToRefreshBox`, `AppUpdateBanner`.
   - `DrawingScreen.kt`: cached `PdfPageBackground` (`PdfBitmapCache`), tappable rename note dialog, real Undo/Redo enabled states, working Save/Share PDF and `.pxnote` export menu, `RECORD_AUDIO` permission launcher + `AudioRecordingBar` + `FloatingAudioPlayer`, wired selection context menu, `SingleChoiceSegmentedButtonRow` + `SegmentedButton` tool options, page reorder Up/Down controls.
-  - `SettingsScreen.kt`: calm grouped M3 containers hosting `AppUpdateSettingsCard`, Storage Management orphan cleanup, and Custom Fonts manager.
+  - `SettingsScreen.kt` + `SettingsSubScreens.kt`: redesigned 2-level Settings Hub (`Workspace` and `Application` sections) navigating cleanly to `Cloud sync & backups`, `Storage management`, `Custom fonts`, `Personalization` (live preview, theme mode selector, dynamic colors toggle, AMOLED pitch black toggle, 8-swatch palette grid), `Support Pixel Notes` (PayPal tip CTA + toggleable blue supporter ring preview), `App updates` (`AppUpdateSettingsCard`), and `Welcome guide`.
+  - `WelcomeGuideScreen.kt`: replayable 4-step welcome tour with custom wavy step progress indicator, overview cards, inline theme picker, automatic update toggle, and optional support/supporter ring step.
 - **Components (`ui/components/`):**
+  - `SupporterAvatar.kt`: Google One–style glowing blue-cyan-periwinkle sweep-gradient ring around the user's circular profile avatar with inner surface gap and accessibility state semantics.
   - `ExpressiveComponents.kt`: real M3 `Button`, `FilledIconButton`, `FilledIconToggleButton`, `FloatingActionButton`, `ExtendedFloatingActionButton` with spring corner feedback, native ripple, TalkBack semantics, and non-deprecated `TooltipAnchorPosition.Above`.
   - `AudioNoteOverlay.kt`: `AudioRecordingBar` and `FloatingAudioPlayer` (wrapping `AudioPlayerSlider` / `WavySlider`).
   - `MorphingLoader.kt`: `MorphingLoaderIndicator` and single-scrim `MorphingLoaderOverlay`.
@@ -46,6 +50,7 @@ Living memory document maintained across sessions to keep context compact and ac
 - **Preferences:**
   - `pixel_notes_prefs`: user auth profile, recent colors, eraser width (cleared on `signOut()`).
   - `pixel_notes_update_prefs`: `auto_download_enabled` (survives account switches and `signOut()`).
+  - `pixel_notes_appearance_prefs`: `theme_mode`, `follow_system_colors`, `pitch_black_amoled`, `color_palette`, `show_supporter_badge`, `has_completed_onboarding` (survives account switches and `signOut()`).
 
 ## Remaining Technical Debt & Backlog
 - **Architecture — Monolithic ViewModel:** `NotesViewModel` mixes DB, media, sync, and editor state; split into focused ViewModels/repositories over time.
@@ -62,6 +67,7 @@ Living memory document maintained across sessions to keep context compact and ac
 - **Release Tooling:** `REQUIRE_RELEASE_SIGNING=1 ./scripts/release.sh vX.Y.Z`, authenticated `gh` CLI (`MidKnight458`).
 
 ## Release History
+- **v1.7.0 (`versionCode = 15`):** Redesigned 2-level Settings Hub (`Workspace` / `Application`) with dedicated sub-screens, Personalization themes (System/Light/Dark, Material You toggle, true `#000000` AMOLED pitch black, 8 fixed accent palettes with live preview), Support Pixel Notes with PayPal QR link (`https://www.paypal.com/qrcodes/p2pqrc/3FGSKN683SWL8`) and Google One–style blue glowing supporter avatar ring (`SupporterAvatar` wired into `NotesScreen`, `ProfileDialog`, and live previews), replayable 4-step `WelcomeGuideScreen` with wavy progress indicator, isolated `pixel_notes_appearance_prefs`, and 14 new unit & Robolectric Compose UI tests (**69 total tests passing**).
 - **v1.6.1 (`versionCode = 14`):** Fixed duplicate note creation when exiting the editor (removed double `saveCurrentNote()` + `onBack()` call in `DrawingScreen`, added `saveMutex`, per-session `editorSessionId`/`sessionSavedNoteIds` tracking, `isClosingCurrentSession` guard, PDF import session ordering fix, and `addFloatingImageToPage` session check) plus 5 regression tests in `NotesViewModelSaveTest` (**55 total tests passing**).
 - **v1.6.0 (`versionCode = 13`):** Full Material 3 redesign (semantic light/dark color roles, typography, shapes, `PixelNotesMotion`, adaptive `PermanentNavigationDrawer` on Expanded windows, accessible M3 controls, single-scrim `MorphingLoaderOverlay`, segmented tool controls, labeled FAB pills), Zip Slip & backup hardening (`ZipSecurity`, staging-first restore, safe DB snapshot), fixed in-editor PDF/pxnote Save & Share, full finger mode supporting all 5 tools, `PdfBitmapCache` LRU caching, floating audio recording & wavy playback UI wired into `DrawingScreen`, note rename dialog, and expanded suite of **50 passing tests**.
 - **v1.5.0 (`versionCode = 12`):** Native Android in-app auto-updater using GitHub Releases, production release keystore configured, Google Web Client ID configured, local release script, `WORKFLOW.md`, `PROJECT_MEMORY.md`, and updated `GEMINI.md` rules.

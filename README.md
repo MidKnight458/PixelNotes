@@ -66,7 +66,9 @@ Whether you are annotating a 500-page textbook on a tablet with a stylus or sket
 
 ## 🎨 Expressive Design & Tactile Experience
 
-- **Material 3 Expressive & Material You:** Adapts dynamically to your Android wallpaper palette (Android 12+) with seamless Light and Dark themes and an immersive edge-to-edge layout.
+- **Material 3 Expressive & Material You:** Adapts dynamically to your Android wallpaper palette (Android 12+) or choose from **8 built-in color palettes**, with **System / Light / Dark** modes, **Pitch black (AMOLED)** dark mode, and an immersive edge-to-edge layout.
+- **Redesigned Settings Hub & Welcome Guide:** Organized 2-level Settings (`Workspace` and `Application`) with live summaries, a dedicated **Personalization** screen with live preview, and a replayable 4-step **Welcome guide**.
+- **Optional Support & Supporter Ring:** Keep Pixel Notes free with optional PayPal support and a toggleable Google One–style glowing blue gradient supporter ring around your profile avatar.
 - **Fluid Motion:** Morphing polygon buttons, smooth predictive back gestures, and sleek translucent floating toolbars.
 - **Precision Haptics:** Subtle, tuned tactile cues as you snap shapes, adjust sliders, multi-select cards, or complete backups.
 
@@ -90,7 +92,7 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v1.6.1`**).
+2. Download the latest `.apk` file (currently **`v1.7.0`**).
 3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
