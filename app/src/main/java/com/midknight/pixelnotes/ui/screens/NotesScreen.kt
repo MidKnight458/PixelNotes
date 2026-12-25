@@ -1,48 +1,108 @@
 package com.midknight.pixelnotes.ui.screens
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AllOut
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
@@ -51,12 +111,14 @@ import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
 import com.midknight.pixelnotes.features.updates.ui.AppUpdateBanner
-import com.midknight.pixelnotes.ui.components.*
+import com.midknight.pixelnotes.ui.components.ExpressiveButton
+import com.midknight.pixelnotes.ui.components.ExpressiveFAB
+import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
+import com.midknight.pixelnotes.ui.components.FolderCard
+import com.midknight.pixelnotes.ui.components.NoteCard
+import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
-import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +154,7 @@ fun NotesScreen(
     onOpenUpdateDialog: () -> Unit = {},
     onDismissUpdateBanner: () -> Unit = {},
     onRefreshUpdates: () -> Unit = {},
+    showNavigationMenuButton: Boolean = true,
     viewModel: NotesViewModel
 ) {
     val context = LocalContext.current
@@ -104,34 +167,32 @@ fun NotesScreen(
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderNameInput by remember { mutableStateOf("") }
 
-    // Selection and Gesture state
     val folderBounds = remember { mutableStateMapOf<String, Rect>() }
     val noteBounds = remember { mutableStateMapOf<Int, Rect>() }
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val gridState = rememberLazyGridState()
     var containerPositionInWindow by remember { mutableStateOf(Offset.Zero) }
-    
+
     var dragStartIndex by remember { mutableIntStateOf(-1) }
     var initialSelectionNotes by remember { mutableStateOf(setOf<Int>()) }
     var initialSelectionFolders by remember { mutableStateOf(setOf<String>()) }
     var lastGestureTime by remember { mutableLongStateOf(0L) }
     var isGestureActive by remember { mutableStateOf(false) }
     var isGuardActive by remember { mutableStateOf(false) }
-    
+
     LaunchedEffect(lastGestureTime) {
         if (lastGestureTime > 0) {
             isGuardActive = true
-            kotlinx.coroutines.delay(800)
+            delay(800)
             isGuardActive = false
         }
     }
-    
-    // Smooth Autoscroll logic
+
     var dragScrollDirection by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(dragScrollDirection) {
         if (dragScrollDirection != 0f) {
             while (true) {
                 gridState.scrollBy(dragScrollDirection)
-                kotlinx.coroutines.delay(16) // Paced at ~60fps to prevent ANR
+                delay(16)
             }
         }
     }
@@ -140,29 +201,21 @@ fun NotesScreen(
         AlertDialog(
             onDismissRequest = { folderToDelete = null },
             title = { Text("Delete Folder") },
-            text = { Text("Delete '${folderToDelete?.name}' and all its contents?") },
-            confirmButton = { 
+            text = { Text("Delete '${folderToDelete?.name}' and move its notes to Trash?") },
+            confirmButton = {
                 ExpressiveButton(
-                    text = "Delete", 
-                    onClick = { 
+                    text = "Delete",
+                    onClick = {
                         folderToDelete?.let { onDeleteFolder(it.path) }
-                        folderToDelete = null 
+                        folderToDelete = null
                     },
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                     isSquareEdge = true
                 )
             },
-            dismissButton = { 
-                ExpressiveButton(
-                    text = "Cancel", 
-                    onClick = { 
-                        folderToDelete = null 
-                    },
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isSquareEdge = true
-                )
+            dismissButton = {
+                TextButton(onClick = { folderToDelete = null }) { Text("Cancel") }
             }
         )
     }
@@ -171,29 +224,29 @@ fun NotesScreen(
         AlertDialog(
             onDismissRequest = { folderToRename = null },
             title = { Text("Rename Folder") },
-            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it }, label = { Text("New Name") }) },
-            confirmButton = { 
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = { Text("New Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
                 ExpressiveButton(
-                    text = "Save", 
-                    onClick = { 
+                    text = "Save",
+                    onClick = {
                         haptic.click()
-                        folderToRename?.let { onRenameFolder(it.path, newFolderName) }
-                        folderToRename = null 
+                        folderToRename?.let { onRenameFolder(it.path, newFolderName.trim()) }
+                        folderToRename = null
                     },
+                    enabled = newFolderName.isNotBlank(),
                     isSquareEdge = true
                 )
             },
-            dismissButton = { 
-                ExpressiveButton(
-                    text = "Cancel", 
-                    onClick = { 
-                        haptic.click()
-                        folderToRename = null 
-                    },
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isSquareEdge = true
-                )
+            dismissButton = {
+                TextButton(onClick = { folderToRename = null }) { Text("Cancel") }
             }
         )
     }
@@ -202,39 +255,35 @@ fun NotesScreen(
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false },
             title = { Text("New Folder") },
-            text = { 
+            text = {
                 OutlinedTextField(
-                    value = newFolderNameInput, 
-                    onValueChange = { newFolderNameInput = it }, 
+                    value = newFolderNameInput,
+                    onValueChange = { newFolderNameInput = it },
                     label = { Text("Folder Name") },
-                    singleLine = true
-                ) 
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             },
-            confirmButton = { 
+            confirmButton = {
                 ExpressiveButton(
-                    text = "Create", 
-                    onClick = { 
+                    text = "Create",
+                    onClick = {
                         if (newFolderNameInput.isNotBlank()) {
                             val parent = if (currentFolder == "All Notes" || currentFolder == "Trash") null else currentFolder
-                            viewModel.createFolder(newFolderNameInput, parent)
+                            viewModel.createFolder(newFolderNameInput.trim(), parent)
                         }
                         showNewFolderDialog = false
                         newFolderNameInput = ""
                     },
+                    enabled = newFolderNameInput.isNotBlank(),
                     isSquareEdge = true
                 )
             },
-            dismissButton = { 
-                ExpressiveButton(
-                    text = "Cancel", 
-                    onClick = { 
-                        showNewFolderDialog = false 
-                        newFolderNameInput = ""
-                    },
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isSquareEdge = true
-                )
+            dismissButton = {
+                TextButton(onClick = {
+                    showNewFolderDialog = false
+                    newFolderNameInput = ""
+                }) { Text("Cancel") }
             }
         )
     }
@@ -257,120 +306,224 @@ fun NotesScreen(
                 )
             },
             dismissButton = {
-                ExpressiveButton(
-                    text = "Cancel",
-                    onClick = {
-                        haptic.click()
-                        viewModel.showEmptyTrashDialog = false
-                    },
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isSquareEdge = true
-                )
+                TextButton(onClick = { viewModel.showEmptyTrashDialog = false }) { Text("Cancel") }
             }
         )
     }
 
-    val displayedNotes = notes.filter { 
-        (currentFolder == "All Notes" && !it.note.inTrash) || (it.note.folder == currentFolder && !it.note.inTrash) || (currentFolder == "Trash" && it.note.inTrash)
+    val displayedNotes = notes.filter {
+        (currentFolder == "All Notes" && !it.note.inTrash) ||
+            (it.note.folder == currentFolder && !it.note.inTrash) ||
+            (currentFolder == "Trash" && it.note.inTrash)
     }.filter { it.note.title.contains(searchQuery, ignoreCase = true) }
 
     val displayedFolders = if (currentFolder != "Trash" && searchQuery.isBlank()) {
         folders.filter { it.parentPath == (if (currentFolder == "All Notes") null else currentFolder) }
-    } else emptyList()
+    } else {
+        emptyList()
+    }
 
     LaunchedEffect(displayedNotes, displayedFolders) {
         noteBounds.clear()
         folderBounds.clear()
     }
 
+    val hasSelection = selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty()
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            Box(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
                 AnimatedVisibility(
-                    visible = selectedNotes.isEmpty() && viewModel.selectedFolders.isEmpty(),
-                    enter = fadeIn(tween(300)),
-                    exit = fadeOut(tween(300))
+                    visible = !hasSelection,
+                    enter = fadeIn(PixelNotesMotion.fastEffectsFloat()),
+                    exit = fadeOut(PixelNotesMotion.fastEffectsFloat())
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 1.dp
                     ) {
-                        ExpressiveIconButton(icon = Icons.Default.Menu, contentDescription = "Menu", tooltip = "Menu", onClick = onMenuClick)
-                        
-                        TextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text(if (currentFolder == "All Notes" || currentFolder == "Trash") "Search your notes..." else "Search in ${currentFolder.substringAfterLast("/")}") },
-                            modifier = Modifier.weight(1f),
-                            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") } },
-                            singleLine = true
-                        )
-
-                        // Profile Picture / Account Button
-                        Box(
+                        Row(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .clickable { showProfileDialog = true },
-                            contentAlignment = Alignment.Center
+                                .fillMaxSize()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (userPhotoUri != null) {
-                                AsyncImage(
-                                    model = userPhotoUri,
-                                    contentDescription = "Account",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
+                            if (showNavigationMenuButton) {
+                                ExpressiveIconButton(
+                                    icon = Icons.Default.Menu,
+                                    contentDescription = "Open navigation menu",
+                                    tooltip = "Menu",
+                                    onClick = onMenuClick
                                 )
                             } else {
-                                Icon(Icons.Default.Person, contentDescription = "Account", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+
+                            TextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = {
+                                    Text(
+                                        text = if (currentFolder == "All Notes" || currentFolder == "Trash") {
+                                            "Search notes..."
+                                        } else {
+                                            "Search in ${currentFolder.substringAfterLast("/")}"
+                                        },
+                                        style = MaterialTheme.typography.bodyLarge
+                                    )
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent
+                                ),
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = { searchQuery = "" }) {
+                                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                                        }
+                                    }
+                                },
+                                singleLine = true
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .clickable { showProfileDialog = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (userPhotoUri != null) {
+                                    AsyncImage(
+                                        model = userPhotoUri,
+                                        contentDescription = "Account and Sync",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = "Account and Sync",
+                                        modifier = Modifier.size(20.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
                 AnimatedVisibility(
-                    visible = selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty(),
-                    enter = fadeIn(tween(300)),
-                    exit = fadeOut(tween(300))
+                    visible = hasSelection,
+                    enter = fadeIn(PixelNotesMotion.fastEffectsFloat()),
+                    exit = fadeOut(PixelNotesMotion.fastEffectsFloat())
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(58.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        tonalElevation = 2.dp
                     ) {
-                        ExpressiveIconButton(
-                            icon = Icons.Default.Close,
-                            contentDescription = "Clear Selection",
-                            tooltip = "Clear Selection",
-                            onClick = onClearSelection,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        val totalSelected = selectedNotes.size + viewModel.selectedFolders.size
-                        Text(
-                            text = "$totalSelected selected",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(start = 8.dp).weight(1f)
-                        )
-                        
-                        if (currentFolder == "Trash") {
-                            ExpressiveIconButton(icon = Icons.Default.Restore, contentDescription = "Restore", tooltip = "Restore", onClick = onActionRestore, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                            ExpressiveIconButton(icon = Icons.Default.DeleteForever, contentDescription = "Delete Permanently", tooltip = "Delete Permanently", onClick = onActionDelete, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                        } else {
-                            if (selectedNotes.size == 1 && viewModel.selectedFolders.isEmpty()) {
-                                ExpressiveIconButton(icon = Icons.Default.FileUpload, contentDescription = "Export .pxnote", tooltip = "Export .pxnote", onClick = { onExportPxNote(selectedNotes.first()) }, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ExpressiveIconButton(
+                                icon = Icons.Default.Close,
+                                contentDescription = "Clear Selection",
+                                tooltip = "Clear Selection",
+                                onClick = onClearSelection,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            val totalSelected = selectedNotes.size + viewModel.selectedFolders.size
+                            Text(
+                                text = "$totalSelected selected",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(start = 8.dp).weight(1f)
+                            )
+                            if (currentFolder == "Trash") {
+                                ExpressiveIconButton(
+                                    icon = Icons.Default.Restore,
+                                    contentDescription = "Restore",
+                                    tooltip = "Restore",
+                                    onClick = onActionRestore,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                ExpressiveIconButton(
+                                    icon = Icons.Default.DeleteForever,
+                                    contentDescription = "Delete Permanently",
+                                    tooltip = "Delete Permanently",
+                                    onClick = onActionDelete,
+                                    contentColor = MaterialTheme.colorScheme.error
+                                )
+                            } else {
+                                if (selectedNotes.size == 1 && viewModel.selectedFolders.isEmpty()) {
+                                    ExpressiveIconButton(
+                                        icon = Icons.Default.FileUpload,
+                                        contentDescription = "Export .pxnote",
+                                        tooltip = "Export .pxnote",
+                                        onClick = { onExportPxNote(selectedNotes.first()) },
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                if (viewModel.selectedFolders.isEmpty()) {
+                                    ExpressiveIconButton(
+                                        icon = Icons.AutoMirrored.Filled.DriveFileMove,
+                                        contentDescription = "Move",
+                                        tooltip = "Move",
+                                        onClick = onActionMove,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    ExpressiveIconButton(
+                                        icon = Icons.Default.PictureAsPdf,
+                                        contentDescription = "Merge PDF",
+                                        tooltip = "Merge PDF",
+                                        onClick = onActionExport,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    ExpressiveIconButton(
+                                        icon = Icons.Default.Share,
+                                        contentDescription = "Share",
+                                        tooltip = "Share",
+                                        onClick = onActionShare,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                ExpressiveIconButton(
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = "Move to Trash",
+                                    tooltip = "Trash",
+                                    onClick = onActionDelete,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             }
-                            if (viewModel.selectedFolders.isEmpty()) {
-                                ExpressiveIconButton(icon = Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Move", tooltip = "Move", onClick = onActionMove, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                                ExpressiveIconButton(icon = Icons.Default.PictureAsPdf, contentDescription = "Merge PDF", tooltip = "Merge PDF", onClick = onActionExport, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                                ExpressiveIconButton(icon = Icons.Default.Share, contentDescription = "Share", tooltip = "Share", onClick = onActionShare, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                            ExpressiveIconButton(icon = Icons.Default.Delete, contentDescription = "Trash", tooltip = "Trash", onClick = onActionDelete, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                 }
@@ -385,81 +538,72 @@ fun NotesScreen(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer
                 )
-            } else if (selectedNotes.isEmpty() && viewModel.selectedFolders.isEmpty()) {
+            } else if (!hasSelection) {
                 Column(horizontalAlignment = Alignment.End) {
                     AnimatedVisibility(
                         visible = viewModel.showFabMenu,
-                        enter = fadeIn(tween(300)) + scaleIn(initialScale = 0.8f, transformOrigin = TransformOrigin(1f, 1f)) + slideInVertically { it / 4 },
-                        exit = fadeOut(tween(300)) + scaleOut(targetScale = 0.8f, transformOrigin = TransformOrigin(1f, 1f)) + slideOutVertically { it / 4 }
+                        enter = fadeIn() + scaleIn(
+                            initialScale = 0.88f,
+                            transformOrigin = TransformOrigin(1f, 1f),
+                            animationSpec = PixelNotesMotion.defaultSpatialFloat()
+                        ) + slideInVertically { it / 4 },
+                        exit = fadeOut() + scaleOut(
+                            targetScale = 0.88f,
+                            transformOrigin = TransformOrigin(1f, 1f)
+                        ) + slideOutVertically { it / 4 }
                     ) {
                         Column(
-                            modifier = Modifier
-                                .padding(bottom = 16.dp)
-                                .width(IntrinsicSize.Min)
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f))
-                                .padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                            modifier = Modifier.padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            // Section: Creation
-                            ExpressiveIconButton(
-                                icon = Icons.Default.Description,
-                                contentDescription = "A4 Note",
-                                tooltip = "A4 Note",
-                                onClick = { viewModel.showFabMenu = false; onCreateNewNote(false) },
-                                containerColor = Color.Transparent,
-                                size = 56.dp
-                            )
-                            ExpressiveIconButton(
-                                icon = Icons.Default.AllOut,
-                                contentDescription = "Infinite Canvas",
-                                tooltip = "Infinite Canvas",
-                                onClick = { viewModel.showFabMenu = false; onCreateNewNote(true) },
-                                containerColor = Color.Transparent,
-                                size = 56.dp
-                            )
-                            
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-
-                            // Section: Imports
-                            ExpressiveIconButton(
-                                icon = Icons.Default.FileOpen,
-                                contentDescription = "Import .pxnote",
-                                tooltip = "Import .pxnote",
-                                onClick = { viewModel.showFabMenu = false; onImportPxNote() },
-                                containerColor = Color.Transparent,
-                                size = 56.dp
-                            )
-                            ExpressiveIconButton(
-                                icon = Icons.Default.PictureAsPdf,
-                                contentDescription = "Import PDF",
-                                tooltip = "Import PDF",
-                                onClick = { viewModel.showFabMenu = false; onImportPdf() },
-                                containerColor = Color.Transparent,
-                                size = 56.dp
-                            )
-
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-
-                            // Section: Organization
-                            ExpressiveIconButton(
+                            FabMenuPill(
                                 icon = Icons.Default.CreateNewFolder,
-                                contentDescription = "New Folder",
-                                tooltip = "New Folder",
-                                onClick = { viewModel.showFabMenu = false; showNewFolderDialog = true },
-                                containerColor = Color.Transparent,
-                                size = 56.dp
+                                label = "New Folder",
+                                onClick = {
+                                    viewModel.showFabMenu = false
+                                    showNewFolderDialog = true
+                                }
+                            )
+                            FabMenuPill(
+                                icon = Icons.Default.FileOpen,
+                                label = "Import .pxnote",
+                                onClick = {
+                                    viewModel.showFabMenu = false
+                                    onImportPxNote()
+                                }
+                            )
+                            FabMenuPill(
+                                icon = Icons.Default.PictureAsPdf,
+                                label = "Import PDF",
+                                onClick = {
+                                    viewModel.showFabMenu = false
+                                    onImportPdf()
+                                }
+                            )
+                            FabMenuPill(
+                                icon = Icons.Default.AllOut,
+                                label = "Infinite Canvas",
+                                onClick = {
+                                    viewModel.showFabMenu = false
+                                    onCreateNewNote(true)
+                                },
+                                emphasized = true
+                            )
+                            FabMenuPill(
+                                icon = Icons.Default.Description,
+                                label = "A4 Note",
+                                onClick = {
+                                    viewModel.showFabMenu = false
+                                    onCreateNewNote(false)
+                                },
+                                emphasized = true
                             )
                         }
                     }
                     ExpressiveFAB(
                         icon = if (viewModel.showFabMenu) Icons.Default.Close else Icons.Default.Add,
+                        tooltip = if (viewModel.showFabMenu) "Close menu" else "Create or import",
                         onClick = { viewModel.showFabMenu = !viewModel.showFabMenu },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
@@ -468,13 +612,18 @@ fun NotesScreen(
             }
         }
     ) { paddingValues ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            val fullHeight = this.constraints.maxHeight.toFloat()
-            
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            val fullHeight = constraints.maxHeight.toFloat()
+
             if (viewModel.showFabMenu) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.2f))
                         .pointerInput(Unit) {
                             detectTapGestures { viewModel.showFabMenu = false }
                         }
@@ -482,122 +631,232 @@ fun NotesScreen(
                 )
             }
 
-            Box(modifier = Modifier.fillMaxSize()
-                .onGloballyPositioned { containerPositionInWindow = it.positionInWindow() }
-                .pointerInput(displayedNotes, displayedFolders) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { offset ->
-                        isGestureActive = true
-                        val windowOffset = offset + containerPositionInWindow
-                        // Find starting index
-                        val noteFound = noteBounds.entries.find { it.value.contains(windowOffset) }
-                        val folderFound = folderBounds.entries.find { it.value.contains(windowOffset) }
-                        
-                        if (noteFound != null) {
-                            val noteWP = displayedNotes.find { it.note.id == noteFound.key }
-                            if (noteWP != null) {
-                                dragStartIndex = displayedFolders.size + displayedNotes.indexOf(noteWP)
-                                if (!selectedNotes.any { it.note.id == noteWP.note.id }) {
-                                    haptic.selection()
-                                    onNoteLongClick(noteWP)
-                                }
-                            }
-                        } else if (folderFound != null) {
-                            val folder = displayedFolders.find { it.path == folderFound.key }
-                            if (folder != null) {
-                                dragStartIndex = displayedFolders.indexOf(folder)
-                                if (!viewModel.selectedFolders.any { it.path == folder.path }) {
-                                    haptic.selection()
-                                    viewModel.toggleFolderSelection(folder)
-                                }
-                            }
-                        }
-                        
-                        initialSelectionNotes = selectedNotes.map { it.note.id }.toSet()
-                        initialSelectionFolders = viewModel.selectedFolders.map { it.path }.toSet()
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        val currentPos = change.position
-                        val windowPos = currentPos + containerPositionInWindow
-                        
-                        val scrollThreshold = 150f
-                        dragScrollDirection = if (currentPos.y < scrollThreshold) {
-                            -15f * (1f - (currentPos.y / scrollThreshold))
-                        } else if (currentPos.y > fullHeight - scrollThreshold) {
-                            15f * (1f - ((fullHeight - currentPos.y) / scrollThreshold))
-                        } else {
-                            0f
-                        }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { containerPositionInWindow = it.positionInWindow() }
+                    .pointerInput(displayedNotes, displayedFolders) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                isGestureActive = true
+                                val windowOffset = offset + containerPositionInWindow
+                                val noteFound = noteBounds.entries.find { it.value.contains(windowOffset) }
+                                val folderFound = folderBounds.entries.find { it.value.contains(windowOffset) }
 
-                        val noteFound = noteBounds.entries.find { it.value.contains(windowPos) }
-                        val folderFound = folderBounds.entries.find { it.value.contains(windowPos) }
-                        
-                        val dragCurrentIndex = if (noteFound != null) {
-                            val noteWP = displayedNotes.find { it.note.id == noteFound.key }
-                            if (noteWP != null) displayedFolders.size + displayedNotes.indexOf(noteWP) else -1
-                        } else if (folderFound != null) {
-                            val folder = displayedFolders.find { it.path == folderFound.key }
-                            if (folder != null) displayedFolders.indexOf(folder) else -1
-                        } else -1
+                                if (noteFound != null) {
+                                    val noteWP = displayedNotes.find { it.note.id == noteFound.key }
+                                    if (noteWP != null) {
+                                        dragStartIndex = displayedFolders.size + displayedNotes.indexOf(noteWP)
+                                        if (!selectedNotes.any { it.note.id == noteWP.note.id }) {
+                                            haptic.selection()
+                                            onNoteLongClick(noteWP)
+                                        }
+                                    }
+                                } else if (folderFound != null) {
+                                    val folder = displayedFolders.find { it.path == folderFound.key }
+                                    if (folder != null) {
+                                        dragStartIndex = displayedFolders.indexOf(folder)
+                                        if (!viewModel.selectedFolders.any { it.path == folder.path }) {
+                                            haptic.selection()
+                                            viewModel.toggleFolderSelection(folder)
+                                        }
+                                    }
+                                }
 
-                        if (dragStartIndex != -1 && dragCurrentIndex != -1) {
-                            val start = if (dragStartIndex < dragCurrentIndex) dragStartIndex else dragCurrentIndex
-                            val end = if (dragStartIndex < dragCurrentIndex) dragCurrentIndex else dragStartIndex
-                            
-                            displayedFolders.forEachIndexed { index, folder ->
-                                val inRange = index in start..end
-                                val isSelected = viewModel.selectedFolders.any { it.path == folder.path }
-                                if (inRange && !isSelected) {
-                                    haptic.tick()
-                                    viewModel.toggleFolderSelection(folder)
-                                } else if (!inRange && isSelected && !initialSelectionFolders.contains(folder.path)) {
-                                    haptic.tick()
-                                    viewModel.toggleFolderSelection(folder)
+                                initialSelectionNotes = selectedNotes.map { it.note.id }.toSet()
+                                initialSelectionFolders = viewModel.selectedFolders.map { it.path }.toSet()
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val currentPos = change.position
+                                val windowPos = currentPos + containerPositionInWindow
+
+                                val scrollThreshold = 150f
+                                dragScrollDirection = if (currentPos.y < scrollThreshold) {
+                                    -15f * (1f - (currentPos.y / scrollThreshold))
+                                } else if (currentPos.y > fullHeight - scrollThreshold) {
+                                    15f * (1f - ((fullHeight - currentPos.y) / scrollThreshold))
+                                } else {
+                                    0f
                                 }
-                            }
-                            displayedNotes.forEachIndexed { index, noteWP ->
-                                val globalIndex = displayedFolders.size + index
-                                val inRange = globalIndex in start..end
-                                val isSelected = selectedNotes.any { it.note.id == noteWP.note.id }
-                                if (inRange && !isSelected) {
-                                    haptic.tick()
-                                    onNoteLongClick(noteWP)
-                                } else if (!inRange && isSelected && !initialSelectionNotes.contains(noteWP.note.id)) {
-                                    haptic.tick()
-                                    onNoteLongClick(noteWP)
+
+                                val noteFound = noteBounds.entries.find { it.value.contains(windowPos) }
+                                val folderFound = folderBounds.entries.find { it.value.contains(windowPos) }
+
+                                val dragCurrentIndex = if (noteFound != null) {
+                                    val noteWP = displayedNotes.find { it.note.id == noteFound.key }
+                                    if (noteWP != null) displayedFolders.size + displayedNotes.indexOf(noteWP) else -1
+                                } else if (folderFound != null) {
+                                    val folder = displayedFolders.find { it.path == folderFound.key }
+                                    if (folder != null) displayedFolders.indexOf(folder) else -1
+                                } else -1
+
+                                if (dragStartIndex != -1 && dragCurrentIndex != -1) {
+                                    val start = minOf(dragStartIndex, dragCurrentIndex)
+                                    val end = maxOf(dragStartIndex, dragCurrentIndex)
+
+                                    displayedFolders.forEachIndexed { index, folder ->
+                                        val inRange = index in start..end
+                                        val isSelected = viewModel.selectedFolders.any { it.path == folder.path }
+                                        if (inRange && !isSelected) {
+                                            haptic.tick()
+                                            viewModel.toggleFolderSelection(folder)
+                                        } else if (!inRange && isSelected && !initialSelectionFolders.contains(folder.path)) {
+                                            haptic.tick()
+                                            viewModel.toggleFolderSelection(folder)
+                                        }
+                                    }
+                                    displayedNotes.forEachIndexed { index, noteWP ->
+                                        val globalIndex = displayedFolders.size + index
+                                        val inRange = globalIndex in start..end
+                                        val isSelected = selectedNotes.any { it.note.id == noteWP.note.id }
+                                        if (inRange && !isSelected) {
+                                            haptic.tick()
+                                            onNoteLongClick(noteWP)
+                                        } else if (!inRange && isSelected && !initialSelectionNotes.contains(noteWP.note.id)) {
+                                            haptic.tick()
+                                            onNoteLongClick(noteWP)
+                                        }
+                                    }
                                 }
+                            },
+                            onDragEnd = {
+                                dragStartIndex = -1
+                                dragScrollDirection = 0f
+                                lastGestureTime = System.currentTimeMillis()
+                                isGestureActive = false
+                            },
+                            onDragCancel = {
+                                dragStartIndex = -1
+                                dragScrollDirection = 0f
+                                lastGestureTime = System.currentTimeMillis()
+                                isGestureActive = false
                             }
-                        }
-                    },
-                    onDragEnd = { 
-                        dragStartIndex = -1
-                        dragScrollDirection = 0f
-                        lastGestureTime = System.currentTimeMillis()
-                        isGestureActive = false
-                    },
-                    onDragCancel = { 
-                        dragStartIndex = -1
-                        dragScrollDirection = 0f
-                        lastGestureTime = System.currentTimeMillis()
-                        isGestureActive = false
+                        )
                     }
-                )
-            }) {
+            ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     AppUpdateBanner(
                         state = updateState,
                         onOpenDialog = onOpenUpdateDialog,
                         onDismiss = onDismissUpdateBanner
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (currentFolder == "All Notes" || currentFolder == "Trash") {
+                                    currentFolder
+                                } else {
+                                    currentFolder.substringAfterLast("/")
+                                },
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                            val countSummary = buildString {
+                                if (displayedFolders.isNotEmpty()) {
+                                    append("${displayedFolders.size} folder${if (displayedFolders.size == 1) "" else "s"}")
+                                    append(" · ")
+                                }
+                                append("${displayedNotes.size} note${if (displayedNotes.size == 1) "" else "s"}")
+                            }
+                            Text(
+                                text = countSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (currentFolder != "All Notes") {
+                            AssistChip(
+                                onClick = {
+                                    val parent = when {
+                                        currentFolder == "Trash" -> "All Notes"
+                                        currentFolder.contains("/") -> currentFolder.substringBeforeLast("/")
+                                        else -> "All Notes"
+                                    }
+                                    onFolderSelected(parent)
+                                },
+                                label = {
+                                    Text(if (currentFolder == "Trash") "All Notes" else "Back")
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+
                     PullToRefreshBox(
                         isRefreshing = updateState.isChecking,
                         onRefresh = onRefreshUpdates,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     ) {
                         if (displayedFolders.isEmpty() && displayedNotes.isEmpty()) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(text = if (searchQuery.isNotBlank()) "No matching results found" else "Empty folder", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .clip(MaterialTheme.shapes.large)
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (currentFolder == "Trash") {
+                                                Icons.Default.DeleteSweep
+                                            } else if (searchQuery.isNotBlank()) {
+                                                Icons.Default.Search
+                                            } else {
+                                                Icons.Default.FolderOpen
+                                            },
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = when {
+                                            searchQuery.isNotBlank() -> "No matching notes"
+                                            currentFolder == "Trash" -> "Trash is empty"
+                                            else -> "Nothing here yet"
+                                        },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when {
+                                            searchQuery.isNotBlank() -> "Try a different keyword or clear the search filter."
+                                            currentFolder == "Trash" -> "Deleted notes appear here so you can restore them."
+                                            else -> "Create an A4 notebook, open an infinite canvas, or import a PDF."
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    if (searchQuery.isBlank() && currentFolder != "Trash") {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        ExpressiveButton(
+                                            text = "Create Note",
+                                            onClick = { onCreateNewNote(false) }
+                                        )
+                                    }
+                                }
                             }
                         } else {
                             AnimatedContent(
@@ -605,25 +864,39 @@ fun NotesScreen(
                                 transitionSpec = {
                                     val isSearchChange = targetState.second != initialState.second
                                     if (isSearchChange) {
-                                        fadeIn(tween(300)) togetherWith fadeOut(tween(300))
+                                        fadeIn(tween(220)) togetherWith fadeOut(tween(180))
                                     } else {
-                                        (slideInHorizontally(animationSpec = tween(400)) { width -> width } + fadeIn()).togetherWith(
-                                            slideOutHorizontally(animationSpec = tween(400)) { width -> -width / 2 } + fadeOut()
-                                        )
+                                        (slideInHorizontally(animationSpec = tween(300)) { width -> width / 3 } + fadeIn())
+                                            .togetherWith(slideOutHorizontally(animationSpec = tween(300)) { width -> -width / 4 } + fadeOut())
                                     }
                                 },
                                 label = "GridTransition",
                                 modifier = Modifier.fillMaxSize()
                             ) { (targetFolder, targetQuery) ->
+                                val targetNotes = notes.filter {
+                                    (targetFolder == "All Notes" && !it.note.inTrash) ||
+                                        (it.note.folder == targetFolder && !it.note.inTrash) ||
+                                        (targetFolder == "Trash" && it.note.inTrash)
+                                }.filter { it.note.title.contains(targetQuery, ignoreCase = true) }
+                                val targetFolders = if (targetFolder != "Trash" && targetQuery.isBlank()) {
+                                    folders.filter { it.parentPath == (if (targetFolder == "All Notes") null else targetFolder) }
+                                } else {
+                                    emptyList()
+                                }
                                 LazyVerticalGrid(
                                     state = gridState,
-                                    columns = GridCells.Adaptive(minSize = 220.dp),
+                                    columns = GridCells.Adaptive(minSize = 200.dp),
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    contentPadding = PaddingValues(
+                                        start = 16.dp,
+                                        end = 16.dp,
+                                        top = 8.dp,
+                                        bottom = 96.dp
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    items(displayedFolders, key = { it.path }) { folderItem ->
+                                    items(targetFolders, key = { it.path }) { folderItem ->
                                         FolderCard(
                                             folder = folderItem,
                                             isSelected = viewModel.selectedFolders.any { it.path == folderItem.path },
@@ -641,14 +914,18 @@ fun NotesScreen(
                                             enabled = !isGestureActive && !isGuardActive
                                         )
                                     }
-                                    items(displayedNotes, key = { it.note.id }) { noteWP ->
+                                    items(targetNotes, key = { it.note.id }) { noteWP ->
                                         val isSelected = selectedNotes.any { it.note.id == noteWP.note.id }
                                         NoteCard(
                                             noteWithPages = noteWP,
                                             isSelected = isSelected,
                                             onClick = {
                                                 haptic.click()
-                                                if (selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty() || currentFolder == "Trash") onNoteLongClick(noteWP) else onNoteClick(noteWP)
+                                                if (selectedNotes.isNotEmpty() || viewModel.selectedFolders.isNotEmpty() || targetFolder == "Trash") {
+                                                    onNoteLongClick(noteWP)
+                                                } else {
+                                                    onNoteClick(noteWP)
+                                                }
                                             },
                                             onLongClick = {},
                                             onPositioned = { rect -> noteBounds[noteWP.note.id] = rect },
@@ -671,8 +948,14 @@ fun NotesScreen(
             userPhotoUri = userPhotoUri,
             isSyncing = viewModel.isSyncing,
             onDismiss = { showProfileDialog = false },
-            onSignOut = { onSignOutClick(); showProfileDialog = false },
-            onSignIn = { onSignInClick(); showProfileDialog = false },
+            onSignOut = {
+                onSignOutClick()
+                showProfileDialog = false
+            },
+            onSignIn = {
+                onSignInClick()
+                showProfileDialog = false
+            },
             onBackup = {
                 onRefreshUpdates()
                 viewModel.backupToCloud(context)
@@ -685,6 +968,47 @@ fun NotesScreen(
             onLocalBackup = onLocalBackup,
             onLocalRestore = onLocalRestore
         )
+    }
+}
+
+@Composable
+private fun FabMenuPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    emphasized: Boolean = false
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (emphasized) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (emphasized) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        tonalElevation = 3.dp,
+        shadowElevation = 2.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
     }
 }
 
@@ -714,134 +1038,144 @@ fun ProfileDialog(
             confirmButton = {
                 ExpressiveButton(
                     text = "Delete Everything",
-                    onClick = { onPurge(); showPurgeConfirm = false },
+                    onClick = {
+                        onPurge()
+                        showPurgeConfirm = false
+                    },
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                     isSquareEdge = true
                 )
             },
             dismissButton = {
-                ExpressiveButton(
-                    text = "Cancel",
-                    onClick = { showPurgeConfirm = false },
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isSquareEdge = true
-                )
+                TextButton(onClick = { showPurgeConfirm = false }) { Text("Cancel") }
             }
         )
     }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier
-                .width(350.dp)
-                .clip(RoundedCornerShape(28.dp)),
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             tonalElevation = 6.dp
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Header
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = userEmail ?: "Local workspace",
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 40.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     ExpressiveIconButton(
                         icon = Icons.Default.Close,
                         contentDescription = "Close",
                         onClick = onDismiss,
-                        modifier = Modifier.align(Alignment.TopEnd)
-                    )
-                    Text(
-                        text = userEmail ?: "Not signed in",
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelLarge
+                        modifier = Modifier.align(Alignment.CenterEnd)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Profile Image with Camera overlay
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (userPhotoUri != null) {
-                            AsyncImage(
-                                model = userPhotoUri,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(12.dp))
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (userPhotoUri != null) {
+                        AsyncImage(
+                            model = userPhotoUri,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = if (userName != null) "Hi, $userName!" else "Welcome to Pixel Notes",
+                    text = if (userName != null) "Hi, $userName" else "Pixel Notes",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-                // Action List
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surfaceContainerLowest
                 ) {
                     Column {
                         if (userEmail == null) {
-                            ProfileDialogRow(icon = Icons.Default.GroupAdd, text = "Sign in to Pixel Notes", onClick = onSignIn)
+                            ProfileDialogRow(
+                                icon = Icons.Default.GroupAdd,
+                                text = "Sign in with Google",
+                                onClick = onSignIn
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
                                 icon = Icons.Default.FileUpload,
-                                text = "Create Local Backup",
+                                text = "Create Local Backup (.zip)",
                                 onClick = onLocalBackup
                             )
                             ProfileDialogRow(
                                 icon = Icons.Default.FileDownload,
-                                text = "Restore Local Backup",
+                                text = "Restore Local Backup (.zip)",
                                 onClick = onLocalRestore
                             )
                         } else {
                             ProfileDialogRow(
-                                icon = Icons.Default.Backup, 
-                                text = if (isSyncing && !localIsRestoring) "Backing up..." else "Backup Now", 
-                                onClick = { onBackup() }
+                                icon = Icons.Default.Backup,
+                                text = if (isSyncing && !localIsRestoring) "Backing up..." else "Backup to Drive",
+                                onClick = onBackup
                             )
                             ProfileDialogRow(
-                                icon = Icons.Default.CloudDownload, 
-                                text = if (localIsRestoring) "Restoring..." else "Restore from Cloud", 
-                                onClick = { localIsRestoring = true; onRestore() }
+                                icon = Icons.Default.CloudDownload,
+                                text = if (localIsRestoring) "Restoring..." else "Restore from Drive",
+                                onClick = {
+                                    localIsRestoring = true
+                                    onRestore()
+                                }
                             )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            ProfileDialogRow(
+                                icon = Icons.Default.FileUpload,
+                                text = "Create Local Backup (.zip)",
+                                onClick = onLocalBackup
+                            )
+                            ProfileDialogRow(
+                                icon = Icons.Default.FileDownload,
+                                text = "Restore Local Backup (.zip)",
+                                onClick = onLocalRestore
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             ProfileDialogRow(
                                 icon = Icons.Default.DeleteForever,
                                 text = "Delete Cloud Data",
-                                onClick = { showPurgeConfirm = true }
+                                onClick = { showPurgeConfirm = true },
+                                destructive = true
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            ProfileDialogRow(icon = Icons.AutoMirrored.Filled.Logout, text = "Sign out", onClick = onSignOut)
+                            ProfileDialogRow(
+                                icon = Icons.AutoMirrored.Filled.Logout,
+                                text = "Sign out",
+                                onClick = onSignOut
+                            )
                         }
                     }
                 }
@@ -852,31 +1186,35 @@ fun ProfileDialog(
 
 @Composable
 fun ProfileDialogRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     text: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    destructive: Boolean = false
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
+    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = {
+            .clickable {
                 haptic.click()
                 onClick()
-            })
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ExpressiveIconButton(
-            icon = icon,
+        Icon(
+            imageVector = icon,
             contentDescription = null,
-            onClick = onClick,
-            size = 32.dp,
-            iconSize = 20.dp,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
         )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tint
+        )
     }
 }
