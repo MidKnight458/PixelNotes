@@ -97,7 +97,7 @@ Your notes stay stored locally on your device first, so Pixel Notes works reliab
 
 ### Download & Install
 1. Visit the [**Releases**](https://github.com/MidKnight458/PixelNotes/releases) page.
-2. Download the latest `.apk` file (currently **`v2.0.0`**).
+2. Download the latest `.apk` file (currently **`v2.0.1`**).
 3. Open the downloaded file on your Android device and allow installation from your browser/files app if prompted. Future updates can be downloaded and installed right inside the app.
 
 ---
