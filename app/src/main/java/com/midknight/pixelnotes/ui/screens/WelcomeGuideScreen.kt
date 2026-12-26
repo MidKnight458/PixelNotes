@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,13 +55,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.R
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.appearance.AppAppearanceState
 import com.midknight.pixelnotes.features.appearance.AppColorPalette
@@ -235,27 +239,20 @@ fun WelcomeGuideScreen(
 
 @Composable
 private fun WelcomeOverviewStep() {
-    Box(
-        modifier = Modifier
-            .size(76.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color(0xFF1D4ED8),
-                        Color(0xFF1A73E8),
-                        Color(0xFF06B6D4),
-                        Color(0xFF6366F1)
-                    )
-                )
-            ),
-        contentAlignment = Alignment.Center
+    Surface(
+        modifier = Modifier.size(76.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.White,
+        shadowElevation = 2.dp
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Draw,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(38.dp)
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+            contentDescription = "Pixel Notes icon",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(22.dp))
+                .graphicsLayer(scaleX = 1.38f, scaleY = 1.38f)
         )
     }
 
@@ -289,8 +286,8 @@ private fun WelcomeOverviewStep() {
     )
     WelcomeFeatureCard(
         icon = Icons.Rounded.Cloud,
-        title = "Google Drive & ZIP backups",
-        subtitle = "Keep your notes safe with encrypted Google Drive App Data sync or local ZIP snapshots."
+        title = "Realtime sync & private media",
+        subtitle = "Sync notes instantly with Firebase while images, PDFs, audio, and fonts stay privately in hidden Google Drive storage."
     )
     WelcomeFeatureCard(
         icon = Icons.Rounded.Palette,
