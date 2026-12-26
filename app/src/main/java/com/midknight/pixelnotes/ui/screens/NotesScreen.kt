@@ -1220,12 +1220,16 @@ fun ProfileDialog(
                                 onClick = onLocalRestore
                             )
                         } else {
-                            val syncText = when (syncState.status) {
-                                RealtimeSyncStatus.SYNCED -> "Firebase synced · Tap to sync now"
-                                RealtimeSyncStatus.SYNCING -> "Syncing with Firebase..."
-                                RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
-                                RealtimeSyncStatus.ERROR -> "Sync error · Tap to retry"
-                                RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                            val syncText = if (syncState.queuedOperations > 0 && syncState.status != RealtimeSyncStatus.SYNCING) {
+                                "${syncState.queuedOperations} pending · background sync queued"
+                            } else {
+                                when (syncState.status) {
+                                    RealtimeSyncStatus.SYNCED -> "Firebase synced · Tap to sync now"
+                                    RealtimeSyncStatus.SYNCING -> "Syncing with Firebase..."
+                                    RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
+                                    RealtimeSyncStatus.ERROR -> "Sync error · Tap to retry"
+                                    RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                                }
                             }
                             ProfileDialogRow(
                                 icon = Icons.Rounded.Backup,

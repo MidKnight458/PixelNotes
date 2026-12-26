@@ -1323,7 +1323,8 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
                                 pdfPath = pdfPath,
                                 pdfPageCount = pageCount
                             ),
-                            sessionId = importSessionId
+                            sessionId = importSessionId,
+                            pushRealtime = true
                         )
                     } else {
                         // Still support appending to existing notes (this might be slower but consistent)
@@ -1429,7 +1430,9 @@ class NotesViewModel(private val dao: NoteDao, private val context: android.cont
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val noteWP = notes.value.find { it.note.id == noteId }
             if (noteWP != null) {
-                dao.updateNote(noteWP.note.copy(folder = folderPath, updatedAt = System.currentTimeMillis()))
+                val updated = noteWP.note.copy(folder = folderPath, updatedAt = System.currentTimeMillis())
+                dao.updateNote(updated)
+                realtimeSync.pushNote(noteWP.copy(note = updated), userEmail)
             }
         }
     }

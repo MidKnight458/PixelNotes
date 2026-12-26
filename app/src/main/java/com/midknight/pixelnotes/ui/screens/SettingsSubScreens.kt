@@ -812,12 +812,16 @@ fun CloudBackupSubScreen(
                         Text("Sign in with Google")
                     }
                 } else {
-                    val syncLabel = when (syncState.status) {
-                        RealtimeSyncStatus.SYNCED -> "Instant sync active"
-                        RealtimeSyncStatus.SYNCING -> "Syncing changes..."
-                        RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
-                        RealtimeSyncStatus.ERROR -> syncState.errorMessage ?: "Sync error"
-                        RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                    val syncLabel = if (syncState.queuedOperations > 0 && syncState.status != RealtimeSyncStatus.SYNCING) {
+                        "${syncState.queuedOperations} queued · auto-syncs when online"
+                    } else {
+                        when (syncState.status) {
+                            RealtimeSyncStatus.SYNCED -> "Instant sync active"
+                            RealtimeSyncStatus.SYNCING -> "Syncing changes..."
+                            RealtimeSyncStatus.CONNECTING -> "Connecting to Firebase..."
+                            RealtimeSyncStatus.ERROR -> syncState.errorMessage ?: "Sync error"
+                            RealtimeSyncStatus.OFFLINE_LOCAL -> "Offline · queued locally"
+                        }
                     }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),

@@ -87,6 +87,9 @@ abstract class NoteDao {
     @Query("SELECT * FROM custom_fonts ORDER BY name ASC")
     abstract fun getAllCustomFonts(): Flow<List<CustomFont>>
 
+    @Query("SELECT * FROM custom_fonts ORDER BY name ASC")
+    abstract suspend fun getAllCustomFontsSync(): List<CustomFont>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insertCustomFont(font: CustomFont): Long
 

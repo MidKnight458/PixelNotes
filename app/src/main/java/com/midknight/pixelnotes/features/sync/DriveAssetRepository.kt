@@ -17,12 +17,31 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
+sealed class DriveAssetUploadOutcome {
+    data class Success(val ref: SyncAssetRef) : DriveAssetUploadOutcome()
+    data class NeedsConsent(val intent: Intent) : DriveAssetUploadOutcome()
+    data class RetryableError(val message: String) : DriveAssetUploadOutcome()
+    data object MissingLocalFile : DriveAssetUploadOutcome()
+}
+
 class DriveAssetRepository(
     private val context: Context,
     private val onAuthRequired: (Intent) -> Unit = {},
     private val onDriveConnected: () -> Unit = {}
 ) {
     private val tag = "DriveAssetRepository"
+
+    fun hasLocalAsset(fileName: String, kind: String): Boolean {
+        if (fileName.isBlank()) return false
+        return try {
+            val targetDir = File(context.filesDir, folderForKind(kind))
+            val safeName = ZipSecurity.sanitizeFileName(fileName, "asset.bin")
+            val targetFile = ZipSecurity.resolveSafeZipEntry(targetDir, safeName)
+            targetFile.exists() && targetFile.length() > 0L
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun buildDrive(email: String): Drive {
         val credential = GoogleAccountCredential.usingOAuth2(context, listOf(DriveScopes.DRIVE_APPDATA))
@@ -72,12 +91,13 @@ class DriveAssetRepository(
         }
     }
 
-    suspend fun uploadAssetIfMissing(
+    suspend fun uploadAssetIfMissingWithOutcome(
         email: String,
         localFile: File,
         kind: String
-    ): SyncAssetRef? = withContext(Dispatchers.IO) {
-        if (email.isBlank() || !localFile.exists() || !localFile.isFile) return@withContext null
+    ): DriveAssetUploadOutcome = withContext(Dispatchers.IO) {
+        if (email.isBlank()) return@withContext DriveAssetUploadOutcome.RetryableError("Account email is empty")
+        if (!localFile.exists() || !localFile.isFile) return@withContext DriveAssetUploadOutcome.MissingLocalFile
         try {
             val sha256 = SyncPayloadCodec.computeFileSha256(localFile)
             val safeName = ZipSecurity.sanitizeFileName(localFile.name, "asset.bin")
@@ -104,21 +124,29 @@ class DriveAssetRepository(
             }
             onDriveConnected()
 
-            SyncAssetRef(
-                sha256 = sha256,
-                fileName = safeName,
-                kind = kind,
-                mimeType = mimeType,
-                sizeBytes = localFile.length()
+            DriveAssetUploadOutcome.Success(
+                SyncAssetRef(
+                    sha256 = sha256,
+                    fileName = safeName,
+                    kind = kind,
+                    mimeType = mimeType,
+                    sizeBytes = localFile.length()
+                )
             )
         } catch (e: UserRecoverableAuthIOException) {
             onAuthRequired(e.intent)
-            null
+            DriveAssetUploadOutcome.NeedsConsent(e.intent)
         } catch (e: Exception) {
             Log.w(tag, "Asset upload failed for ${localFile.name}", e)
-            null
+            DriveAssetUploadOutcome.RetryableError(e.message ?: "Drive upload failed")
         }
     }
+
+    suspend fun uploadAssetIfMissing(
+        email: String,
+        localFile: File,
+        kind: String
+    ): SyncAssetRef? = (uploadAssetIfMissingWithOutcome(email, localFile, kind) as? DriveAssetUploadOutcome.Success)?.ref
 
     suspend fun ensureAssetDownloaded(
         email: String,

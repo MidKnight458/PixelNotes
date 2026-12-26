@@ -159,6 +159,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.8.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
+    testImplementation("androidx.work:work-testing:2.10.5")
 }
 
 ksp {
