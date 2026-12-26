@@ -330,4 +330,63 @@ class SettingsAndPersonalizationUiTest {
         composeRule.onNodeWithText("Firebase synced · Tap to sync now").performClick()
         assertEquals(1, syncClicked)
     }
+
+    @Test
+    fun cloudBackupSubScreenShowsQueuedOperationsCount() {
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                CloudBackupSubScreen(
+                    userEmail = "user@example.com",
+                    userName = "User",
+                    userPhotoUri = null,
+                    showSupporterBadge = false,
+                    isSyncing = false,
+                    syncState = RealtimeSyncUiState(
+                        status = RealtimeSyncStatus.ERROR,
+                        isConfigured = true,
+                        isSignedIn = true,
+                        queuedOperations = 2
+                    ),
+                    onSyncNow = {},
+                    onAuthorizeDriveMedia = {},
+                    onSignIn = {},
+                    onSignOut = {},
+                    onPurgeCloudData = {},
+                    onLocalBackup = {},
+                    onLocalRestore = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("2 queued · auto-syncs when online").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileDialogShowsQueuedOperationsCount() {
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                ProfileDialog(
+                    userEmail = "user@example.com",
+                    userName = "User",
+                    userPhotoUri = null,
+                    isSyncing = false,
+                    syncState = RealtimeSyncUiState(
+                        status = RealtimeSyncStatus.ERROR,
+                        isConfigured = true,
+                        isSignedIn = true,
+                        queuedOperations = 2
+                    ),
+                    onDismiss = {},
+                    onSignOut = {},
+                    onSignIn = {},
+                    onSyncNow = {},
+                    onPurge = {},
+                    onLocalBackup = {},
+                    onLocalRestore = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("2 pending · background sync queued").assertIsDisplayed()
+    }
 }

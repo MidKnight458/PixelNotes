@@ -187,6 +187,7 @@ class NotesViewModelSaveTest {
         override suspend fun getTrashedNotesSync(): List<NoteWithPages> = emptyList()
         override suspend fun deleteFolder(folder: FolderEntity): Int = 1
         override fun getAllCustomFonts(): Flow<List<CustomFont>> = MutableStateFlow(emptyList())
+        override suspend fun getAllCustomFontsSync(): List<CustomFont> = emptyList()
         override suspend fun insertCustomFont(font: CustomFont): Long = 1L
         override suspend fun deleteCustomFont(font: CustomFont): Int = 1
         override suspend fun getLastUpdatedTimestamp(): Long? = null
