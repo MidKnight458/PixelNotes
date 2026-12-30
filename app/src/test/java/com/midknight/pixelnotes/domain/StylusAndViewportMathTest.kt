@@ -178,4 +178,15 @@ class StylusAndViewportMathTest {
         assertEquals(50f, clampedHigh, 0.001f)
         assertEquals(0.1f, clampedLow, 0.001f)
     }
+
+    @Test
+    fun settlePaginatedScalePreservesZoomOutAndMagnetizesNearOneHundredPercent() {
+        assertEquals(0.85f, settlePaginatedScale(0.85f), 0.001f)
+        assertEquals(0.90f, settlePaginatedScale(0.90f), 0.001f)
+        assertEquals(0.96f, settlePaginatedScale(0.96f), 0.001f)
+        assertEquals(1.0f, settlePaginatedScale(0.98f), 0.001f)
+        assertEquals(1.0f, settlePaginatedScale(1.02f), 0.001f)
+        assertEquals(1.5f, settlePaginatedScale(1.5f), 0.001f)
+        assertEquals(0.85f, settlePaginatedScale(0.5f), 0.001f)
+    }
 }

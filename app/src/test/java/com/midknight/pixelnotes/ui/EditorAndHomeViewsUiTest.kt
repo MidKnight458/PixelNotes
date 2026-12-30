@@ -2,24 +2,31 @@ package com.midknight.pixelnotes.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import com.midknight.pixelnotes.data.FolderEntity
 import com.midknight.pixelnotes.data.Note
 import com.midknight.pixelnotes.data.NoteWithPages
 import com.midknight.pixelnotes.data.PageEntity
@@ -29,12 +36,17 @@ import com.midknight.pixelnotes.domain.StrokeData
 import com.midknight.pixelnotes.domain.TextData
 import com.midknight.pixelnotes.features.appearance.NotesViewMode
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
+import com.midknight.pixelnotes.ui.components.FolderCard
+import com.midknight.pixelnotes.ui.components.FrostedGlassSurface
+import com.midknight.pixelnotes.ui.components.GlassSurfaceTone
 import com.midknight.pixelnotes.ui.components.NoteCard
 import com.midknight.pixelnotes.ui.components.PageThumbnailPreview
 import com.midknight.pixelnotes.ui.components.PagesSidebar
 import com.midknight.pixelnotes.ui.screens.DrawingTopBar
 import com.midknight.pixelnotes.ui.screens.NotesViewModeButton
 import com.midknight.pixelnotes.ui.theme.PixelNotesTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -274,5 +286,103 @@ class EditorAndHomeViewsUiTest {
         }
 
         composeRule.onNodeWithContentDescription("Undo disabled").assertIsNotEnabled()
+    }
+
+    @Test
+    fun folderCardDisplaysCountsAndNoteCardDisplaysFolderBadge() {
+        val note = NoteWithPages(
+            note = Note(id = 10, title = "Thermodynamics", content = "", date = "Dec 30", folder = "Physics"),
+            pages = listOf(PageEntity(pageId = 1, noteId = 10, pageNumber = 0))
+        )
+        val nonEmptyFolder = FolderEntity(path = "Physics", name = "Physics", parentPath = null)
+        val emptyFolder = FolderEntity(path = "Archive", name = "Archive", parentPath = null)
+
+        composeRule.setContent {
+            PixelNotesTheme(dynamicColor = false) {
+                Column {
+                    FolderCard(
+                        folder = nonEmptyFolder,
+                        isSelected = false,
+                        onClick = {},
+                        onLongClick = {},
+                        noteCount = 2
+                    )
+                    FolderCard(
+                        folder = emptyFolder,
+                        isSelected = false,
+                        onClick = {},
+                        onLongClick = {},
+                        noteCount = 0
+                    )
+                    NoteCard(
+                        noteWithPages = note,
+                        isSelected = false,
+                        onClick = {},
+                        onLongClick = {},
+                        folderBadge = "Physics"
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("2 notes").assertIsDisplayed()
+        composeRule.onNodeWithText("Empty").assertIsDisplayed()
+        composeRule.onNodeWithText("Thermodynamics").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Physics").assertCountEquals(2)
+    }
+
+    @Test
+    fun compactPagesSidebarAndFrostedGlassSurfaceRenderWithAndWithoutHazeState() {
+        val pages = listOf(PageEntity(pageId = 1, noteId = 1, pageNumber = 0))
+
+        composeRule.setContent {
+            val hazeState = rememberHazeState()
+            PixelNotesTheme(dynamicColor = false) {
+                Box {
+                    Box(modifier = Modifier.size(300.dp).hazeSource(hazeState))
+                    Row {
+                        PagesSidebar(
+                            pages = pages,
+                            activePageIndex = 0,
+                            hasCopiedPage = false,
+                            onSelectPage = {},
+                            onAddPage = {},
+                            onInsertPageBefore = {},
+                            onInsertPageAfter = {},
+                            onCopyPage = {},
+                            onPastePageAfter = {},
+                            onDuplicatePage = {},
+                            onMovePage = { _, _ -> },
+                            onUpdatePagePaperStyle = { _, _ -> },
+                            onClearPage = {},
+                            onDeletePage = {},
+                            onCollapse = {},
+                            sidebarWidth = 156.dp,
+                            hazeState = hazeState
+                        )
+                        Column {
+                            FrostedGlassSurface(
+                                hazeState = hazeState,
+                                shape = RoundedCornerShape(16.dp),
+                                tone = GlassSurfaceTone.PRIMARY_TINT
+                            ) {
+                                Text("Glass with haze", modifier = Modifier.padding(8.dp))
+                            }
+                            FrostedGlassSurface(
+                                hazeState = null,
+                                shape = RoundedCornerShape(16.dp),
+                                tone = GlassSurfaceTone.STANDARD
+                            ) {
+                                Text("Glass fallback", modifier = Modifier.padding(8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Pages (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Glass with haze").assertIsDisplayed()
+        composeRule.onNodeWithText("Glass fallback").assertIsDisplayed()
     }
 }
