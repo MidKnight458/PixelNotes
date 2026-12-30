@@ -81,6 +81,15 @@ fun computePaginatedPinchTransform(
     )
 }
 
+fun settlePaginatedScale(
+    scale: Float,
+    minScale: Float = 0.85f,
+    maxScale: Float = 8f
+): Float {
+    val clamped = scale.coerceIn(minScale, maxScale)
+    return if (clamped in 0.97f..1.03f) 1f else clamped
+}
+
 fun computeInfinitePinchTransform(
     currentZoom: Float,
     currentPan: Offset,

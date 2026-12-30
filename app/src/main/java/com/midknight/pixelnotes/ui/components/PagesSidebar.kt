@@ -77,10 +77,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.midknight.pixelnotes.data.PageEntity
 import com.midknight.pixelnotes.domain.HapticManager
+import dev.chrisbanes.haze.HazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,13 +103,15 @@ fun PagesSidebar(
     onClearPage: (Int) -> Unit,
     onDeletePage: (Int) -> Unit,
     onCollapse: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sidebarWidth: Dp = 160.dp,
+    hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
-    val swapThresholdPx = with(density) { 150.dp.toPx() }
+    val swapThresholdPx = with(density) { 110.dp.toPx() }
     var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragAccumulatedY by remember { mutableFloatStateOf(0f) }
     var optionsMenuPageIndex by remember { mutableStateOf<Int?>(null) }
@@ -314,23 +319,20 @@ fun PagesSidebar(
         }
     }
 
-    Surface(
+    FrostedGlassSurface(
+        hazeState = hazeState,
+        shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp),
+        tone = GlassSurfaceTone.ELEVATED,
+        blurRadius = 24.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
             .fillMaxHeight()
-            .width(248.dp),
-        shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-        )
+            .width(sidebarWidth)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(horizontal = 8.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -341,9 +343,10 @@ fun PagesSidebar(
             ) {
                 Text(
                     text = "Pages (${pages.size})",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,12 +356,12 @@ fun PagesSidebar(
                                 haptic.click()
                                 onPastePageAfter(activePageIndex)
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.ContentPaste,
                                 contentDescription = "Paste page",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -368,12 +371,12 @@ fun PagesSidebar(
                             haptic.click()
                             onAddPage()
                         },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Add page",
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
@@ -381,12 +384,12 @@ fun PagesSidebar(
                             haptic.click()
                             onCollapse()
                         },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = "Collapse pages sidebar",
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -395,8 +398,8 @@ fun PagesSidebar(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
             ) {
                 itemsIndexed(
                     items = pages,
@@ -459,9 +462,9 @@ fun PagesSidebar(
                                         }
                                     )
                                 },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             border = if (isSelected) {
-                                BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary)
+                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                             } else {
                                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             },
@@ -474,15 +477,15 @@ fun PagesSidebar(
                                     page = pageItem,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(3.dp)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                 )
 
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        .padding(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
@@ -501,7 +504,7 @@ fun PagesSidebar(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurface
                                             },
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
                                     if (pageItem.audioData.isNotEmpty()) {
@@ -514,8 +517,8 @@ fun PagesSidebar(
                                                 contentDescription = "Has audio",
                                                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                                 modifier = Modifier
-                                                    .padding(4.dp)
-                                                    .size(11.dp)
+                                                    .padding(3.dp)
+                                                    .size(10.dp)
                                             )
                                         }
                                     }
@@ -531,14 +534,14 @@ fun PagesSidebar(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .size(36.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
                                 contentDescription = "Page ${index + 1} options",
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(15.dp),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -555,12 +558,13 @@ fun PagesSidebar(
                             haptic.click()
                             onPastePageAfter(activePageIndex)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(36.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         shape = CircleShape
                     ) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Paste Page")
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Paste Page", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
                 FilledTonalButton(
@@ -568,12 +572,13 @@ fun PagesSidebar(
                         haptic.click()
                         onAddPage()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(36.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                     shape = CircleShape
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Page")
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add Page", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }

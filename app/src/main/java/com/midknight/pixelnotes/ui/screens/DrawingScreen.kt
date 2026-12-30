@@ -159,6 +159,7 @@ import com.midknight.pixelnotes.domain.computeInfiniteFocusTransform
 import com.midknight.pixelnotes.domain.computePaginatedFocusTransform
 import com.midknight.pixelnotes.domain.computePaginatedPinchTransform
 import com.midknight.pixelnotes.domain.isPalmRejectedByStylus
+import com.midknight.pixelnotes.domain.settlePaginatedScale
 import com.midknight.pixelnotes.ui.components.AudioNotesBottomSheet
 import com.midknight.pixelnotes.ui.components.AudioRecordingBar
 import com.midknight.pixelnotes.ui.components.AudioSaveReviewDialog
@@ -169,10 +170,15 @@ import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
 import com.midknight.pixelnotes.ui.components.ExpressiveMenuItem
 import com.midknight.pixelnotes.ui.components.ExpressiveMenuSectionHeader
 import com.midknight.pixelnotes.ui.components.FloatingAudioMiniPlayer
+import com.midknight.pixelnotes.ui.components.FrostedGlassSurface
+import com.midknight.pixelnotes.ui.components.GlassSurfaceTone
 import com.midknight.pixelnotes.ui.components.PagesSidebar
 import com.midknight.pixelnotes.ui.theme.PixelNotesMotion
 import com.midknight.pixelnotes.ui.viewmodels.DrawingTool
 import com.midknight.pixelnotes.ui.viewmodels.NotesViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -294,7 +300,8 @@ fun DrawingTopBar(
     onSelectPaperStyle: (Int) -> Unit,
     onSelectCanvasColor: (Int) -> Unit,
     onPickBackgroundImage: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val isCompactPhone = screenWidthDp < 600
     val context = LocalContext.current
@@ -305,12 +312,6 @@ fun DrawingTopBar(
     var showCanvasColorMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showCanvasStyleDialog by remember { mutableStateOf(false) }
-
-    val capsuleBorder = BorderStroke(
-        width = 1.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-    )
-    val capsuleColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
 
     if (showCanvasStyleDialog) {
         AlertDialog(
@@ -482,13 +483,13 @@ fun DrawingTopBar(
     }
 
     if (isCompactPhone) {
-        Surface(
-            modifier = modifier.pointerInput(Unit) {},
+        FrostedGlassSurface(
+            hazeState = hazeState,
             shape = CircleShape,
-            color = capsuleColor,
-            tonalElevation = 4.dp,
+            tone = GlassSurfaceTone.STANDARD,
+            blurRadius = 22.dp,
             shadowElevation = 4.dp,
-            border = capsuleBorder
+            modifier = modifier.pointerInput(Unit) {}
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -636,12 +637,12 @@ fun DrawingTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
+                FrostedGlassSurface(
+                    hazeState = hazeState,
                     shape = CircleShape,
-                    color = capsuleColor,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 4.dp,
-                    border = capsuleBorder
+                    tone = GlassSurfaceTone.STANDARD,
+                    blurRadius = 22.dp,
+                    shadowElevation = 4.dp
                 ) {
                     ExpressiveIconButton(
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -650,13 +651,13 @@ fun DrawingTopBar(
                         onClick = onBack
                     )
                 }
-                Surface(
+                FrostedGlassSurface(
                     onClick = { haptic.click(); onOpenRenameDialog() },
+                    hazeState = hazeState,
                     shape = CircleShape,
-                    color = capsuleColor,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 4.dp,
-                    border = capsuleBorder
+                    tone = GlassSurfaceTone.STANDARD,
+                    blurRadius = 22.dp,
+                    shadowElevation = 4.dp
                 ) {
                     Text(
                         text = title,
@@ -670,13 +671,13 @@ fun DrawingTopBar(
                 }
             }
 
-            Surface(
-                modifier = Modifier.pointerInput(Unit) {},
+            FrostedGlassSurface(
+                hazeState = hazeState,
                 shape = CircleShape,
-                color = capsuleColor,
-                tonalElevation = 4.dp,
+                tone = GlassSurfaceTone.STANDARD,
+                blurRadius = 22.dp,
                 shadowElevation = 4.dp,
-                border = capsuleBorder
+                modifier = Modifier.pointerInput(Unit) {}
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -976,7 +977,9 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
             onClearPage = { index -> viewModel.clearPageAt(index) },
             onDeletePage = { index -> viewModel.deletePageAt(index) },
-            onCollapse = { showPagesPanel = false }
+            onCollapse = { showPagesPanel = false },
+            sidebarWidth = if (isCompactPhone) 156.dp else 172.dp,
+            hazeState = null
         )
     }
 
@@ -1019,6 +1022,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
             val scaleAnim = remember { Animatable(1f) }
             val offsetAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
             var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            val canvasHazeState = rememberHazeState()
 
             val currentScale = scaleAnim.value
             val currentOffset = offsetAnim.value
@@ -1099,6 +1103,7 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .hazeSource(state = canvasHazeState)
                             .background(if (page.canvasColor == -1) Color(0xFFF5F5F5) else Color(page.canvasColor))
                             .clipToBounds()
                     ) {
@@ -1180,7 +1185,11 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 val density = LocalDensity.current
                 val baseHeightDp = with(density) { (maxHeightPx * 0.90f).toDp() }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = canvasHazeState)
+                ) {
                     Row(modifier = Modifier.fillMaxSize()) {
 
                         Box(
@@ -1235,8 +1244,22 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                                 } finally {
                                                     lastMultiTouchEndTimeMs = System.currentTimeMillis()
                                                     isMultiTouchActive = false
-                                                    if (scaleAnim.value < 1.04f) {
-                                                        resetPaginatedZoom()
+                                                    val targetScale = settlePaginatedScale(scaleAnim.value)
+                                                    val shouldRecenter = targetScale <= 1f && offsetAnim.value != Offset.Zero
+                                                    if (abs(targetScale - scaleAnim.value) > 0.001f || shouldRecenter) {
+                                                        coroutineScope.launch {
+                                                            if (abs(targetScale - scaleAnim.value) > 0.001f) {
+                                                                launch { scaleAnim.animateTo(targetScale, PixelNotesMotion.defaultSpatialFloat()) }
+                                                            }
+                                                            if (shouldRecenter) {
+                                                                launch {
+                                                                    offsetAnim.animateTo(
+                                                                        Offset.Zero,
+                                                                        spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1436,12 +1459,13 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     onSelectCanvasColor = { viewModel.updateActivePageCanvasColor(it) },
                     onPickBackgroundImage = {
                         backgroundPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }
+                    },
+                    hazeState = canvasHazeState
                 )
 
                 val displayZoom = if (viewModel.isCurrentNoteInfinite) viewModel.cameraZoom else currentScale
                 AnimatedVisibility(visible = abs(displayZoom - 1f) > 0.03f) {
-                    Surface(
+                    FrostedGlassSurface(
                         onClick = {
                             haptic.click()
                             if (viewModel.isCurrentNoteInfinite) {
@@ -1450,9 +1474,11 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                                 resetPaginatedZoom()
                             }
                         },
+                        hazeState = canvasHazeState,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f),
-                        tonalElevation = 2.dp
+                        tone = GlassSurfaceTone.SECONDARY_TINT,
+                        blurRadius = 18.dp,
+                        shadowElevation = 3.dp
                     ) {
                         Text(
                             text = "${(displayZoom * 100).toInt()}% · Reset",
@@ -1464,10 +1490,12 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                 }
 
                 if (viewModel.pendingAudioPinPlacementId != null) {
-                    Surface(
+                    FrostedGlassSurface(
+                        hazeState = canvasHazeState,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        tonalElevation = 4.dp
+                        tone = GlassSurfaceTone.PRIMARY_TINT,
+                        blurRadius = 18.dp,
+                        shadowElevation = 4.dp
                     ) {
                         Row(
                             modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
@@ -1500,7 +1528,8 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             if (viewModel.isRecordingPaused) viewModel.resumeRecording() else viewModel.pauseRecording()
                         },
                         onCancel = { viewModel.cancelRecording() },
-                        onStopAndSave = { viewModel.finishRecordingToReview() }
+                        onStopAndSave = { viewModel.finishRecordingToReview() },
+                        hazeState = canvasHazeState
                     )
                 }
 
@@ -1598,17 +1627,20 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                         onUpdatePagePaperStyle = { index, style -> viewModel.updatePagePaperStyle(index, style) },
                         onClearPage = { index -> viewModel.clearPageAt(index) },
                         onDeletePage = { index -> viewModel.deletePageAt(index) },
-                        onCollapse = { showPagesPanel = false }
+                        onCollapse = { showPagesPanel = false },
+                        sidebarWidth = 156.dp,
+                        hazeState = canvasHazeState
                     )
                 }
             }
 
             if (!showBottomBar) {
-                Surface(
+                FrostedGlassSurface(
                     onClick = { haptic.click(); showBottomBar = true },
+                    hazeState = canvasHazeState,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
-                    tonalElevation = 4.dp,
+                    tone = GlassSurfaceTone.PRIMARY_TINT,
+                    blurRadius = 18.dp,
                     shadowElevation = 4.dp,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -1656,7 +1688,8 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                     onFocus = { audio ->
                         viewModel.requestFocusOnAudio(viewModel.activePageIndex, audio)
                     },
-                    onStop = { viewModel.stopAudio() }
+                    onStop = { viewModel.stopAudio() },
+                    hazeState = canvasHazeState
                 )
 
                 AnimatedVisibility(
@@ -1674,13 +1707,15 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             exit = shrinkVertically()
                         ) {
                             val optionsScrollState = rememberScrollState()
-                            Surface(
+                            FrostedGlassSurface(
+                                hazeState = canvasHazeState,
+                                shape = MaterialTheme.shapes.extraLarge,
+                                tone = GlassSurfaceTone.STANDARD,
+                                blurRadius = 22.dp,
+                                shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .widthIn(max = screenWidth.dp - 24.dp)
-                                    .pointerInput(Unit) {},
-                                shape = MaterialTheme.shapes.extraLarge,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                                tonalElevation = 3.dp
+                                    .pointerInput(Unit) {}
                             ) {
                                 Row(
                                     modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
@@ -1857,15 +1892,12 @@ fun DrawingScreen(viewModel: NotesViewModel, onBack: () -> Unit) {
                             }
                         }
 
-                        Surface(
+                        FrostedGlassSurface(
+                            hazeState = canvasHazeState,
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-                            tonalElevation = 4.dp,
+                            tone = GlassSurfaceTone.STANDARD,
+                            blurRadius = 22.dp,
                             shadowElevation = 4.dp,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-                            ),
                             modifier = Modifier.pointerInput(Unit) {}
                         ) {
                             Row(
