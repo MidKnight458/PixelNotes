@@ -2,6 +2,7 @@ package com.midknight.pixelnotes.domain
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import kotlin.math.pow
 
 data class ViewportTransformResult(
@@ -50,22 +51,25 @@ fun computePaginatedPinchTransform(
     minScale: Float = 0.85f,
     maxScale: Float = 8f
 ): ViewportTransformResult {
-    val safeCurrentScale = if (currentScale > 0f) currentScale else 1f
+    val safeCurrentScale = if (currentScale.isFinite() && currentScale > 0f) currentScale else 1f
     val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+    val safePan = if (panChange.isSpecified && panChange.x.isFinite() && panChange.y.isFinite()) panChange else Offset.Zero
+    val safeOffset = if (currentOffset.isSpecified && currentOffset.x.isFinite() && currentOffset.y.isFinite()) currentOffset else Offset.Zero
+    val center = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
+    val safeCentroid = if (centroid.isSpecified && centroid.x.isFinite() && centroid.y.isFinite()) centroid else center
     val newScale = (safeCurrentScale * safeZoom).coerceIn(minScale, maxScale)
 
     if (newScale <= 1f) {
         return ViewportTransformResult(
             scale = newScale,
             offset = Offset.Zero,
-            verticalScrollDelta = -panChange.y
+            verticalScrollDelta = -safePan.y
         )
     }
 
     val effectiveZoom = newScale / safeCurrentScale
-    val center = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
-    val focal = centroid - center
-    val rawOffset = focal + (currentOffset - focal) * effectiveZoom + panChange
+    val focal = safeCentroid - center
+    val rawOffset = focal + (safeOffset - focal) * effectiveZoom + safePan
 
     val maxX = (viewportSize.width * (newScale - 1f)) / 2f
     val maxY = (viewportSize.height * (newScale - 1f)) / 2f
@@ -86,6 +90,7 @@ fun settlePaginatedScale(
     minScale: Float = 0.85f,
     maxScale: Float = 8f
 ): Float {
+    if (!scale.isFinite()) return 1f
     val clamped = scale.coerceIn(minScale, maxScale)
     return if (clamped in 0.97f..1.03f) 1f else clamped
 }
@@ -99,11 +104,14 @@ fun computeInfinitePinchTransform(
     minZoom: Float = 0.1f,
     maxZoom: Float = 50f
 ): Pair<Offset, Float> {
-    val safeCurrentZoom = if (currentZoom > 0f) currentZoom else 1f
+    val safeCurrentZoom = if (currentZoom.isFinite() && currentZoom > 0f) currentZoom else 1f
     val safeZoom = if (zoomChange.isFinite() && zoomChange > 0f) zoomChange else 1f
+    val safePan = if (panChange.isSpecified && panChange.x.isFinite() && panChange.y.isFinite()) panChange else Offset.Zero
+    val safeCurrentPan = if (currentPan.isSpecified && currentPan.x.isFinite() && currentPan.y.isFinite()) currentPan else Offset.Zero
+    val safeCentroid = if (centroid.isSpecified && centroid.x.isFinite() && centroid.y.isFinite()) centroid else Offset.Zero
     val newZoom = (safeCurrentZoom * safeZoom).coerceIn(minZoom, maxZoom)
     val factor = newZoom / safeCurrentZoom
-    val newPan = centroid + (currentPan - centroid) * factor + panChange
+    val newPan = safeCentroid + (safeCurrentPan - safeCentroid) * factor + safePan
     return newPan to newZoom
 }
 

@@ -166,7 +166,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(viewModel.currentScreen) {
-                    if (transitionState.targetState != viewModel.currentScreen) {
+                    if (transitionState.currentState != viewModel.currentScreen ||
+                        transitionState.targetState != viewModel.currentScreen
+                    ) {
                         transitionState.animateTo(viewModel.currentScreen)
                     }
                 }
@@ -220,6 +222,8 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val backEnabled = viewModel.currentScreen != 0 ||
+                    transitionState.currentState != 0 ||
+                    transitionState.targetState != 0 ||
                     viewModel.currentFolderFilter != "All Notes" ||
                     viewModel.selectedNotes.isNotEmpty() ||
                     viewModel.selectedFolders.isNotEmpty() ||
@@ -268,14 +272,15 @@ class MainActivity : ComponentActivity() {
                                 transitionState.seekTo(backEvent.progress, targetScreen)
                             }
                         }
-                        if (viewModel.navigateBack()) {
-                            transitionState.animateTo(viewModel.currentScreen)
-                        } else {
-                            transitionState.animateTo(transitionState.currentState)
+                        viewModel.navigateBack()
+                        val destination = viewModel.currentScreen
+                        coroutineScope.launch {
+                            transitionState.animateTo(destination)
                         }
                     } catch (_: CancellationException) {
+                        val destination = viewModel.currentScreen
                         coroutineScope.launch {
-                            transitionState.animateTo(transitionState.currentState)
+                            transitionState.animateTo(destination)
                         }
                     }
                 }
@@ -580,10 +585,10 @@ class MainActivity : ComponentActivity() {
                                     1 -> DrawingScreen(
                                         viewModel = viewModel,
                                         onBack = {
-                                            if (viewModel.navigateBack()) {
-                                                coroutineScope.launch {
-                                                    transitionState.animateTo(viewModel.currentScreen)
-                                                }
+                                            viewModel.navigateBack()
+                                            val destination = viewModel.currentScreen
+                                            coroutineScope.launch {
+                                                transitionState.animateTo(destination)
                                             }
                                         }
                                     )
@@ -599,6 +604,10 @@ class MainActivity : ComponentActivity() {
                                                 currentSettingsSection = SettingsSection.HUB
                                             } else {
                                                 viewModel.navigateBack()
+                                                val destination = viewModel.currentScreen
+                                                coroutineScope.launch {
+                                                    transitionState.animateTo(destination)
+                                                }
                                             }
                                         },
                                         onThemeModeSelected = { appAppearanceViewModel.setThemeMode(it) },
