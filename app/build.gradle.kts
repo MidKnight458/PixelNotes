@@ -54,8 +54,8 @@ android {
         applicationId = "com.midknight.pixelnotes"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "2.2.0"
+        versionCode = 22
+        versionName = "2.2.1"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$escapedGoogleWebClientId\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
