@@ -397,7 +397,13 @@ class MainActivity : ComponentActivity() {
                             ExpressiveButton(
                                 text = "Move",
                                 onClick = {
+                                    val count = viewModel.selectedNotes.size
                                     viewModel.moveSelectedNotes(selectedFolder)
+                                    Toast.makeText(
+                                        context,
+                                        "Moved $count note${if (count == 1) "" else "s"} to ${selectedFolder.substringAfterLast("/")}",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                     viewModel.showMoveDialog = false
                                 },
                                 isSquareEdge = true

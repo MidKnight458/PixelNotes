@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllOut
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.Card
@@ -56,7 +57,8 @@ fun NoteCard(
     onPositioned: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    viewMode: NotesViewMode = NotesViewMode.GRID
+    viewMode: NotesViewMode = NotesViewMode.GRID,
+    folderBadge: String? = null
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -205,11 +207,20 @@ fun NoteCard(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Text(
-                    text = note.date,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = secondaryTextColor
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = note.date,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryTextColor
+                    )
+                    if (!folderBadge.isNullOrBlank()) {
+                        FolderTagPill(label = folderBadge, isSelected = isSelected)
+                    }
+                }
             }
 
             NotesViewMode.COMPACT_GRID -> Column(
@@ -246,7 +257,11 @@ fun NoteCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${pageCount}p · ${note.date}",
+                    text = if (!folderBadge.isNullOrBlank()) {
+                        "$folderBadge · ${pageCount}p"
+                    } else {
+                        "${pageCount}p · ${note.date}"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = secondaryTextColor,
                     maxLines = 1,
@@ -316,11 +331,19 @@ fun NoteCard(
                             )
                         }
                     }
-                    Text(
-                        text = note.date,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = secondaryTextColor
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = note.date,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = secondaryTextColor
+                        )
+                        if (!folderBadge.isNullOrBlank()) {
+                            FolderTagPill(label = folderBadge, isSelected = isSelected)
+                        }
+                    }
                 }
 
                 if (isSelected) {
@@ -359,14 +382,21 @@ fun NoteCard(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = note.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = note.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!folderBadge.isNullOrBlank()) {
+                        FolderTagPill(label = folderBadge, isSelected = isSelected)
+                    }
+                }
                 Text(
                     text = "${pageCount}p · ${note.date}",
                     style = MaterialTheme.typography.labelSmall,
@@ -374,6 +404,49 @@ fun NoteCard(
                     maxLines = 1
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FolderTagPill(
+    label: String,
+    isSelected: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

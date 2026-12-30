@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,7 +50,8 @@ fun FolderCard(
     onPositioned: (Rect) -> Unit = {},
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    viewMode: NotesViewMode = NotesViewMode.GRID
+    viewMode: NotesViewMode = NotesViewMode.GRID,
+    noteCount: Int = 0
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -79,6 +81,12 @@ fun FolderCard(
     val verticalPad = if (isCompact) 10.dp else 16.dp
     val iconBoxSize = if (isCompact) 32.dp else 40.dp
     val iconSize = if (isCompact) 18.dp else 22.dp
+
+    val countLabel = when (noteCount) {
+        0 -> "Empty"
+        1 -> "1 note"
+        else -> "$noteCount notes"
+    }
 
     Card(
         modifier = modifier
@@ -125,14 +133,22 @@ fun FolderCard(
                     modifier = Modifier.size(iconSize)
                 )
             }
-            Text(
-                text = folder.name,
-                style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.name,
+                    style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = countLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (isSelected) {
                 Box(
                     modifier = Modifier
