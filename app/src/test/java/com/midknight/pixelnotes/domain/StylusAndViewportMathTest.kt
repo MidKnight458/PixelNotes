@@ -188,5 +188,31 @@ class StylusAndViewportMathTest {
         assertEquals(1.0f, settlePaginatedScale(1.02f), 0.001f)
         assertEquals(1.5f, settlePaginatedScale(1.5f), 0.001f)
         assertEquals(0.85f, settlePaginatedScale(0.5f), 0.001f)
+        assertEquals(1.0f, settlePaginatedScale(Float.NaN), 0.001f)
+    }
+
+    @Test
+    fun pinchTransformsIgnoreUnspecifiedAndNonFiniteInputs() {
+        val paginated = computePaginatedPinchTransform(
+            currentScale = Float.NaN,
+            currentOffset = Offset.Unspecified,
+            zoomChange = Float.NaN,
+            panChange = Offset.Unspecified,
+            centroid = Offset.Unspecified,
+            viewportSize = Size(1000f, 2000f)
+        )
+        assertTrue(paginated.scale.isFinite())
+        assertTrue(paginated.offset.x.isFinite() && paginated.offset.y.isFinite())
+        assertTrue(paginated.verticalScrollDelta.isFinite())
+
+        val (pan, zoom) = computeInfinitePinchTransform(
+            currentZoom = Float.NaN,
+            currentPan = Offset.Unspecified,
+            zoomChange = Float.POSITIVE_INFINITY,
+            panChange = Offset.Unspecified,
+            centroid = Offset.Unspecified
+        )
+        assertTrue(zoom.isFinite())
+        assertTrue(pan.x.isFinite() && pan.y.isFinite())
     }
 }
