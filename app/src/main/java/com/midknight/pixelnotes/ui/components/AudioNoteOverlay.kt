@@ -79,6 +79,7 @@ import com.midknight.pixelnotes.domain.AudioData
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.domain.formatAudioDuration
 import com.midknight.pixelnotes.ui.viewmodels.PendingRecordedAudio
+import dev.chrisbanes.haze.HazeState
 
 @Composable
 fun AudioRecordingBar(
@@ -88,7 +89,8 @@ fun AudioRecordingBar(
     onPauseResume: () -> Unit,
     onCancel: () -> Unit,
     onStopAndSave: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val context = LocalContext.current
     val haptic = remember { HapticManager(context) }
@@ -144,18 +146,15 @@ fun AudioRecordingBar(
         )
     }
 
-    Surface(
+    FrostedGlassSurface(
+        hazeState = hazeState,
+        shape = RoundedCornerShape(24.dp),
+        tone = if (isPaused) GlassSurfaceTone.STANDARD else GlassSurfaceTone.ERROR_TINT,
+        blurRadius = 22.dp,
+        shadowElevation = 6.dp,
         modifier = modifier
             .widthIn(max = 460.dp)
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = if (isPaused) {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        } else {
-            MaterialTheme.colorScheme.errorContainer
-        },
-        tonalElevation = 4.dp,
-        shadowElevation = 6.dp
+            .padding(horizontal = 16.dp)
     ) {
         Row(
             modifier = Modifier
@@ -365,7 +364,8 @@ fun FloatingAudioMiniPlayer(
     onSeek: (Float) -> Unit,
     onFocus: (AudioData) -> Unit,
     onStop: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null
 ) {
     val activeIndex = audios.indexOfFirst { it.id == activeAudioId }
     val activeAudio = if (activeIndex >= 0) audios[activeIndex] else null
@@ -382,15 +382,15 @@ fun FloatingAudioMiniPlayer(
             val context = LocalContext.current
             val haptic = remember { HapticManager(context) }
 
-            Surface(
+            FrostedGlassSurface(
+                hazeState = hazeState,
+                shape = RoundedCornerShape(22.dp),
+                tone = GlassSurfaceTone.STANDARD,
+                blurRadius = 22.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .widthIn(max = 460.dp)
-                    .padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                    .padding(horizontal = 16.dp)
             ) {
                 Row(
                     modifier = Modifier

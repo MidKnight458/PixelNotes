@@ -42,6 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.midknight.pixelnotes.domain.HapticManager
 import com.midknight.pixelnotes.features.updates.presentation.AppUpdateState
+import com.midknight.pixelnotes.ui.components.ApplyDialogWindowBlur
 import com.midknight.pixelnotes.ui.components.ExpressiveButton
 import com.midknight.pixelnotes.ui.components.ExpressiveIconButton
 import com.midknight.pixelnotes.ui.components.ExpressiveWavyProgressIndicator
@@ -96,6 +97,7 @@ fun AppUpdateDialog(
         onDismissRequest = handleDismissOrBack,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        ApplyDialogWindowBlur()
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

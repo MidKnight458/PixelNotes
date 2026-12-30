@@ -160,6 +160,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("androidx.work:work-runtime-ktx:2.10.5")
+    implementation("dev.chrisbanes.haze:haze:1.6.10")
     testImplementation("androidx.work:work-testing:2.10.5")
 }
 
